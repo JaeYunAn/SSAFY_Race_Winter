@@ -142,6 +142,8 @@ class Config:
     #  엉터리 도로 정보를 주면(다른 맵은 0~2°) 첫 경유점을 지날 때까지 조향 0 으로 곧게 출발. launch_max_t 초가 지나면 원래대로
     launch_mode: bool = True
     launch_glitch_deg: float = 60.0
+    along_gain: float = 1.0             # 다음 경유점까지 남은 거리를 측정값(직선 투영)으로 보정하는 비율 (1 = 매 프레임 측정값 그대로)
+    along_jump: float = 1.0e9           # 측정값이 예측과 이보다(m) 크게 어긋날 때만 along_gain 으로 천천히 보정 (기본 = 늘 측정값)
     launch_max_t: float = 8.0
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
     ld_max: float = 32.0
@@ -149,6 +151,8 @@ class Config:
     straight_look_t: float = 2.0
     straight_ld_max: float = 120.0
     steer_smith: float = 0.30           # 조향 지연 보상 창 최대(초): 이 시간 안에 보낸 목표 곡률은 '아직 안 돈 몫'으로 예측에 더함. 0 이면 끔
+    smith_offset: float = 0.2           # 창 길이 = 학습한 조향 지연 − smith_offset (측정 지연 몫)
+    lag_max_cand: float = 0.5           # 학습하는 조향 지연 후보의 최댓값(초). 0.5 넘으면 그 값을 후보에 더함 (기본 = 예전 후보)
     speed_lag: float = 0.25             # 스로틀·브레이크가 실제로 듣기까지 걸리는 시간(초). 2026-11-25 Map 10 실측 0.22~0.33
     gap_comp: bool = True               # 브레이크 뒤 구동 공백 보상 (제동 끝 무렵 목표를 학습값만큼 올림). 끄려면 False
     gap_max: float = 4.0                # 구동 공백 보상 학습값 최대 (m/s). 실측 평균 약 3.3
@@ -195,6 +199,7 @@ class Config:
     #  → 근처만 1.0 으로: 10 −6.75, 31 −8.87, 61 −0.13초, 61 충돌 3 → 2, 벌점 19 → 11.5 (채택)
     grip_scale_near: Optional[float] = 1.0
     grip_scale_clear: Optional[float] = None  # 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때의 그립 배율 (None = grip_scale)
+    clear_over: Optional[Dict[str, Any]] = None  # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔
     grip_near_pre: float = 40.0         # 장애물 앞 이 거리부터 (m)
     grip_near_post: float = 15.0        # 장애물 뒤 이 거리까지 (m)
     obs_brake_scale: float = 1.0        # 장애물 앞 obs_brake_pre m 부터의 계획 감속 배율 (1 = 예전). 작을수록 일찍·약하게 감속
@@ -335,7 +340,19 @@ class SsafyAdapter:
             else:
                 score, k_pass, moved = best
                 pred = self.prev_along - moved + k_pass * L
-                along = a_mag if abs(a_mag - pred) <= abs(-a_mag - pred) else -a_mag
+                a_meas = a_mag if abs(a_mag - pred) <= abs(-a_mag - pred) else -a_mag
+                # 급커브 기준선 이어 붙이기 (2026-11-29 Map 61): 경유점 한 칸에 25~52° 꺾이는 커브에서 차가 안쪽을 자르면 API 가
+                #  다음 경유점으로 일찍 넘어가는데(남은 거리 6.2 m 인데 다음 칸), 남은 거리를 직선 투영(a_mag)으로 바로 다시 잡으면
+                #  구간 안 위치가 튀어 누적 거리가 7~13 m, 기준선 방향이 약 38° 한 번에 바뀜 (61 한 바퀴 16번, 그 순간 조향 −1 → +1)
+                #  → 남은 거리는 '지난 값 − 이동 거리'로 이어 가고 측정값으로는 along_gain 만큼만 보정 (1 = 예전)
+                #  예측(이동 거리 = 경유점 직선거리 줄어든 양)은 커브에서 실제보다 작아 평소에도 1.5 m 쯤 어긋남 → 어긋남이 along_jump m 안이면
+                #  측정값 그대로, 그보다 3 m 더 크면 along_gain 배로만 보정, 그 사이는 섞음 (급커브 11 m 튐만 천천히)
+                d_m = a_meas - pred
+                if abs(d_m) > c.along_jump:
+                    w_m = clamp((abs(d_m) - c.along_jump) / 3.0, 0.0, 1.0)
+                    along = pred + (1.0 - w_m * (1.0 - c.along_gain)) * d_m
+                else:
+                    along = a_meas
                 if score > 6.0:
                     teleport = True
         if teleport:
@@ -354,6 +371,7 @@ class SsafyAdapter:
                 #  그대로 두면 첫 경유점을 지난 뒤에도 '방금 지난 구간 방향'으로 남아 다음 구간 기준선이 휘고,
                 #  랩 길이 감지용 꺾임 합도 360° 에서 150° 어긋나 랩 길이를 못 찾음
                 lim = c.launch_glitch_deg * DEG
+                self.zeroed = [round(tr / DEG) for tr in turns if abs(tr) > lim]   # 로그용
                 turns = [tr if abs(tr) <= lim else 0.0 for tr in turns]
                 for tr in turns:
                     self.seq.append(int(round(tr / DEG)))
@@ -368,6 +386,10 @@ class SsafyAdapter:
         self.prev_along = along
         self.prev_th = th
         self.prev_dist = list(dist)
+        # 로그용 진단 (2026-11-29 Map 61 결승 앞 급커브): [통과 칸, 남은 거리, a_mag, 이전 구간 방향°, 다음 구간 방향°, 지운 꺾임°]
+        self.dbg = [k_pass, round(along, 2), round(a_mag, 2), round(self.prev_seg_rel / DEG, 1),
+                    round(th[0] / DEG, 1), getattr(self, "zeroed", [])]
+        self.zeroed = []
 
         # ---- 매끈한 기준선 ----
         u = L - along                                  # 현재 구간 시작점(뒤 경유점)부터 온 거리
@@ -1315,6 +1337,7 @@ class RaceBrain:
         self.gs0 = c.grip_scale                               # 지금 자리의 그립 배율 (조향 곡률 상한에 씀)
         self.bumps: List[Tuple[float, float, float]] = []      # 충돌 직후 비켜 갈 자리 (누적 주행 거리, 옆 n, 시각) — 지나가면 지움
         self.traffic_seen = False                           # 이번 주행에서 장애물·다른 차를 한 번이라도 봤는지 (센서)
+        self._clear_saved: Optional[Dict[str, Any]] = None  # 장애물 없는 길 모드에서 바꿔 둔 Config 원래 값 (None = 아직 안 바꿈, {} = 되돌림)
         self.psi_rate = 0.0
         self.slip_frames = 0
         self.grow_frames = 0
@@ -1328,6 +1351,9 @@ class RaceBrain:
         self.sg_n = 0
         # 조향 → 측정 곡률 사이 지연은 게임·주기마다 다름 → 후보 여러 개를 같이 추적해 가장 잘 맞는 것을 씀
         self.lag_taus = [0.08, 0.16, 0.25, 0.35, 0.5]
+        if c.lag_max_cand > 0.5:
+            # 실제 차는 늘 후보 최대 0.5초로 학습됨 (2026-11-29) → 더 긴 후보를 두어 실제 지연을 배울 수 있게 (기본 0.5 = 예전)
+            self.lag_taus.append(c.lag_max_cand)
         self.lag_sig = [0.0] * len(self.lag_taus)
         self.lag_sxx = [0.0] * len(self.lag_taus)
         self.lag_sxy = [0.0] * len(self.lag_taus)
@@ -1700,6 +1726,21 @@ class RaceBrain:
         self._strategy(fr, dt)
 
         # --- 계획 ---
+        # 장애물 없는 길 모드 일반화 (2026-11-29): Map 10 에서 늘 약 3.5초 빠른 묶음(약한 제동 없애기·평활화·끝 여유)이
+        #  장애물 있는 31 에서는 회피 사고를 늘림 (오늘 기준 31 은 4번 충돌 0, 손댄 설정은 거의 모두 0.67~2/주행)
+        #  → 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때만 clear_over 의 Config 값을 쓰고, 센서에 한 번이라도 보이면
+        #    원래 값으로 되돌림 (장애물 위치는 기억하지 않음. '본 적 있는지'만)
+        if fr.obstacles or fr.opponents:
+            self.traffic_seen = True
+        if c.clear_over:
+            if not self.traffic_seen and self._clear_saved is None:
+                self._clear_saved = {k: getattr(c, k) for k in c.clear_over if hasattr(c, k)}
+                for k in self._clear_saved:
+                    setattr(c, k, c.clear_over[k])
+            elif self.traffic_seen and self._clear_saved:
+                for k, v in self._clear_saved.items():
+                    setattr(c, k, v)
+                self._clear_saved = {}
         if len(self.t_list) != c.plan_stations + 1:
             self.t_list = [k * c.plan_ds / max(fr.v, 5.0) for k in range(c.plan_stations + 1)]
         anchor_ok = fr.moving_forward and not fr.teleport and self.t - self.last_recover_t > 1.5
@@ -1776,7 +1817,9 @@ class RaceBrain:
         # 창 길이 = 학습한 조향 지연(측정 지연 포함) − 0.2초, 최대 steer_smith.
         #  조향이 빠른 차는 학습 지연이 짧아 창이 거의 0 → 예전과 같음 (빠른 차에 쓰면 코너에서 덜 꺾어 느려짐: 가짜 차 시험)
         #  실제 차는 0.5초(후보 최대)로 학습됨 → 창 0.3초
-        win = clamp(self.lag_taus[self.lag_best] - 0.2, 0.0, c.steer_smith)
+        #  (2026-11-29) 실제 차는 늘 후보 최대 0.5초로 학습됨 → 실제 지연은 0.5초 이상일 수 있는데 창은 0.3초 → 고속 옆 이동에서 약 1.5 m 넘침
+        #  → 빼는 몫을 smith_offset 으로 (기본 0.2 = 예전)
+        win = clamp(self.lag_taus[self.lag_best] - c.smith_offset, 0.0, c.steer_smith)
         # 예전 방식 예측 (0.15초, 지금 회전 속도 유지)
         tau = 0.5 * dt + 0.5 * dt + 0.05
         psi_p = fr.psi + psi_rate * tau
@@ -2038,6 +2081,7 @@ class RaceBrain:
             "kdes": round(self.kappa_des, 5), "kmeas": round(self.kappa_meas, 5),
             "alat": round(self.a_lat, 2), "abrk": round(self.a_brake, 2), "gain": round(self.steer_gain.get(max(fr.v, 0.0)), 4),
             "tp": fr.teleport, "stale": self.stale_now, "anc": round(self.planner.anchor_w, 2), "lch": self.launch_on,
+            "wpd": getattr(self.adapter, "dbg", None), "hl": round(fr.half, 2),
             "plan": [round(x, 2) for x in getattr(self, "last_plan", None).n[:12:2]] if getattr(self, "last_plan", None) else None,
             "lohi": [[round(a, 1), round(b, 1)] for a, b in zip(self.last_plan.lo[:12:2], self.last_plan.hi[:12:2])] if getattr(self, "last_plan", None) else None})
 

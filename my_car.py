@@ -99,6 +99,7 @@ class Config:
     obstacle_width: float = 2.0
     edge_margin: float = 0.5            # 차 중심이 도로 끝선 안쪽으로 남길 여유(m). 벌점 경계는 끝선 +1.25 m
     edge_soft: float = 0.0              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔
+    edge_soft_strict: bool = False      # True 면 edge_soft 의 'DP 가 끝 칸을 골랐으면 허용' 예외를 장애물 막힘이 있는 지점에만
     edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
     edge_v0: float = 30.0
     edge_v_max: float = 2.0
@@ -858,9 +859,12 @@ class PathPlanner:
                 #  → 끝에서 edge_soft 만큼 더 안쪽까지만 쓰되, 격자 DP 가 그보다 바깥 칸을 골랐으면(그 길밖에 없는 틈) 원래 끝까지 허용
                 #  (2026-11-29) 고속 여유 ev[k] 도 같은 방식으로 더함
                 Bs = B - max(c.edge_soft, 0.0) - ev[k]
-                if n[k] >= -Bs:
+                #  (2026-11-29 Map 61 s≈540) 레이싱 라인도 맨 끝 칸을 자주 골라 예외가 늘 걸림 → edge_soft_strict 면
+                #  예외는 그 지점에 장애물·다른 차 막힘이 있을 때만 (좁은 틈은 그대로 지나감)
+                free_k = c.edge_soft_strict and not blocks[k]
+                if n[k] >= -Bs or free_k:
                     lo = max(lo, -Bs)
-                if n[k] <= Bs:
+                if n[k] <= Bs or free_k:
                     hi = min(hi, Bs)
             lo_l.append(lo)
             hi_l.append(hi)

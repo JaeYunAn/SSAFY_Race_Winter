@@ -117,6 +117,9 @@ class Config:
     w_edge: float = 3.0
     w_side: float = 0.0                 # 장애물을 지난 프레임 계획과 반대쪽으로 피하는 칸의 비용 (피할 방향 뒤집힘 방지). 0 이면 끔
     w_near: float = 6.0                # 장애물 근처 비용 (문호준 2단계 위험 비용)
+    w_line: float = 0.0                # 장애물이 보일 때, 장애물 없는 최소 곡률 선에서 벗어나는 칸의 비용 (최소한의 움직임으로 피하기). 0 이면 끔
+    w_toward: float = 0.0              # 장애물 옆을 장애물 쪽으로 움직이며 지나는 칸 이동의 비용 (필요 여유 = 옆 속도 × toward_tau). 0 이면 끔
+    toward_tau: float = 0.5            # 그때 쓰는 조향 지연(초)
     lat_buffer: float = 0.8             # 0.1초 제어라 추종 오차를 감안해 옆 여유를 넉넉히
     long_buffer: float = 2.0
     smooth_iters: int = 30
@@ -553,6 +556,7 @@ class PathPlanner:
         self.prev_abs: List[Tuple[float, float]] = []   # (누적거리, n) 지난 계획
         self.prev_dp_abs: List[Tuple[float, float]] = []   # (누적거리, n) 지난번 격자 DP 가 고른 칸
         self.anchor_w = 0.0                                  # 계획 시작점을 지난 계획 쪽으로 옮긴 비율 (로그용)
+        self.free_abs: List[Tuple[float, float]] = []      # (누적거리, n) 장애물 없는 최소 곡률 선 (w_line 용, 매 프레임 다시 다듬음)
         M = cfg.lanes
         self.M = M
 
@@ -577,6 +581,37 @@ class PathPlanner:
                 if abs(d - pos) < half_len_car:
                     out[k].append((m - half_w_car, m + half_w_car))
         return out
+
+    def _free_line(self, n0: float, n_m1: float, kr: List[float], B: float, travel: float,
+                   d_list: List[float], prev_n: List[float]) -> List[float]:
+        """장애물 없는 최소 곡률 선 (도로 끝 통로 안, 시작은 계획과 같은 차 자세). 지난 프레임 선에서 이어 다듬어 빨리 수렴."""
+        c = self.cfg
+        ds = c.plan_ds
+        K = len(d_list) - 1
+        Bs = B - c.edge_soft if c.edge_soft > 0.0 else B
+        if self.free_abs:
+            fa_d = [p[0] for p in self.free_abs]
+            fa_n = [p[1] for p in self.free_abs]
+            init = [lerp_list(fa_d, fa_n, travel + d) for d in d_list]
+        else:
+            init = list(prev_n)
+        ext = [n_m1, n0] + [clamp(x, -Bs, Bs) for x in init[1:]]
+        kk = [kr[k] * ds * ds for k in range(K + 1)]
+        for _ in range(c.smooth_iters):
+            for k in range(1, K + 1):
+                i = k + 1
+                num = -(kk[k - 1] - 2 * ext[i - 1] + ext[i - 2])
+                den = 1.0
+                if k <= K - 1:
+                    num += 2 * (kk[k] + ext[i + 1] + ext[i - 1])
+                    den += 4.0
+                if k <= K - 2:
+                    num += -(kk[k + 1] + ext[i + 2] - 2 * ext[i + 1])
+                    den += 1.0
+                ext[i] = clamp(num / den, -Bs, Bs)
+        free = ext[1:]
+        self.free_abs = [(travel + d, nn) for d, nn in zip(d_list, free)]
+        return free
 
     def plan(self, fr: Frame, geo: RoadGeometry, travel: float, t_list: List[float], anchor_ok: bool = False) -> Plan:
         c = self.cfg
@@ -662,24 +697,69 @@ class PathPlanner:
                 n0 = (1.0 - w) * n0 + w * pn0
                 n_m1 = (1.0 - w) * n_m1 + w * (pn0 - ds * slope)
             self.anchor_w = w
+        # 최소한의 움직임으로 피하기 (2026-11-29 Map 31, 사용자 목표): 격자 DP 는 장애물 왼쪽·오른쪽을 고를 때 '장애물이 없으면 갈 선'을
+        #  몰라서, 두 길의 비용이 비슷하면 그 선에서 8 m 벗어나는 쪽을 고르기도 함 (S자 장애물 옆 1.0: 레이싱 라인은 오른쪽인데
+        #  왼쪽으로 돌아 끝(−8.6)까지 밀린 뒤 되돌아오다 장애물에 닿음, 6번 중 4번). → 매 프레임 장애물을 뺀 최소 곡률 선을
+        #  (지난 프레임 선에서 이어서) 다듬어 두고, 장애물·다른 차가 보이면 칸 비용에 w_line × (그 선과의 거리)² 를 더함.
+        #  그 선은 도로 모양과 지금 차 자세로만 만듦 (장애물 위치는 기억하지 않음)
+        if c.w_line > 0.0:
+            free = self._free_line(n0, n_m1, kr, B, travel, d_list, prev_n)
+            if any(blocks[k] for k in range(1, K + 1)):
+                for k in range(1, K + 1):
+                    fk = free[k]
+                    row = node[k]
+                    for j, nj in enumerate(lanes):
+                        row[j] += c.w_line * (nj - fk) ** 2
         slope = [[c.w_slope * (lanes[b] - lanes[a]) ** 2 / ds for b in range(M)] for a in range(M)]
+        # 장애물 쪽으로 움직이며 지나기 비용 (2026-11-29 Map 31): S자 장애물(옆 1.0)을 왼쪽으로 지난 6번 중 5번 충돌.
+        #  장애물 옆에서 차가 장애물 쪽으로 옆 속도 약 4 m/s 로 움직이는 중이라 조향 지연 0.5초 동안 약 2 m 더 들어옴
+        #  (실제 추종 오차 2.6 m). 오른쪽 통과는 장애물 옆에서 멀어지는 쪽으로 움직여서 6번 모두 무사
+        #  → 막힌 구간이 있는 지점으로 가는 칸 이동이 장애물 쪽이면 필요 여유 = 옆 속도 × toward_tau, 모자라면 w_toward × 모자람²
+        tw: Dict[int, List[List[float]]] = {}
+        tw1 = [0.0] * M
+        if c.w_toward > 0.0:
+            for k in range(1, K + 1):
+                if not blocks[k]:
+                    continue
+                vk = ds / max(t_list[k] - t_list[k - 1], 1e-3) if k < len(t_list) else max(fr.v, 1.0)
+                gain = vk * c.toward_tau / ds
+
+                def tpen(n_from: float, n_to: float) -> float:
+                    s = n_to - n_from
+                    p = 0.0
+                    for blo, bhi in blocks[k]:
+                        if n_to < blo and s > 0.0:
+                            short = s * gain - (blo - n_to)
+                        elif n_to > bhi and s < 0.0:
+                            short = -s * gain - (n_to - bhi)
+                        else:
+                            continue
+                        if short > 0.0:
+                            p += c.w_toward * short * short
+                    return p
+                if k == 1:
+                    tw1 = [tpen(n0, lanes[b]) for b in range(M)]
+                else:
+                    tw[k] = [[tpen(lanes[a], lanes[b]) for b in range(M)] for a in range(M)]
         # station 1
         cost1 = []
         for b in range(M):
             kap = kr[0] * ds * ds + lanes[b] - 2 * n0 + n_m1
-            cost1.append(node[1][b] + inv * kap * kap + c.w_slope * (lanes[b] - n0) ** 2 / ds)
+            cost1.append(node[1][b] + inv * kap * kap + c.w_slope * (lanes[b] - n0) ** 2 / ds + tw1[b])
         # station 2
         dp = [[0.0] * M for _ in range(M)]
+        tw2 = tw.get(2)
         for a in range(M):
             for b in range(M):
                 kap = kr[1] * ds * ds + lanes[b] - 2 * lanes[a] + n0
-                dp[a][b] = cost1[a] + node[2][b] + inv * kap * kap + slope[a][b]
+                dp[a][b] = cost1[a] + node[2][b] + inv * kap * kap + slope[a][b] + (tw2[a][b] if tw2 else 0.0)
         bps: List[List[List[int]]] = []
         for k in range(3, K + 1):
             krk = kr[k - 1] * ds * ds
             new = [[0.0] * M for _ in range(M)]
             bp = [[0] * M for _ in range(M)]
             nk = node[k]
+            twk = tw.get(k)
             for a in range(M):
                 la2 = 2 * lanes[a]
                 col = [dp[p][a] for p in range(M)]
@@ -693,7 +773,7 @@ class PathPlanner:
                         if v < best:
                             best = v
                             bi = p
-                    new[a][b] = best + nk[b] + slope[a][b]
+                    new[a][b] = best + nk[b] + slope[a][b] + (twk[a][b] if twk else 0.0)
                     bp[a][b] = bi
             dp = new
             bps.append(bp)
@@ -1508,6 +1588,7 @@ class RaceBrain:
             self.hist = []
             self.planner.prev_abs = []
             self.planner.prev_dp_abs = []
+            self.planner.free_abs = []
         geo = RoadGeometry(fr.knot_d, fr.knot_th)
         if fr.teleport:
             self.f_psi.reset(fr.psi)
@@ -1519,6 +1600,7 @@ class RaceBrain:
             self.gap_track = None
             self.brk_v0 = None
             self.planner.prev_abs = []
+            self.planner.free_abs = []
             self.hist = []
 
         # --- 트랙 위치·랩 ---

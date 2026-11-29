@@ -99,6 +99,9 @@ class Config:
     obstacle_width: float = 2.0
     edge_margin: float = 0.5            # 차 중심이 도로 끝선 안쪽으로 남길 여유(m). 벌점 경계는 끝선 +1.25 m
     edge_soft: float = 0.0              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔
+    edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
+    edge_v0: float = 30.0
+    edge_v_max: float = 2.0
     angle_step: float = 10.0           # 경유점 간격 (m)
     max_speed_kmh: float = 250.0
 
@@ -200,6 +203,10 @@ class Config:
     grip_scale_near: Optional[float] = 1.0
     grip_scale_clear: Optional[float] = None  # 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때의 그립 배율 (None = grip_scale)
     clear_over: Optional[Dict[str, Any]] = None  # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔
+    klim_base: bool = False             # True 면 조향 곡률 상한에 장애물 근처 그립 배율 대신 기본 그립 배율(grip_scale)을 씀
+    klim_ff: float = 0.0                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔
+    esc_psi: float = 0.0                # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진)
+    esc_dist: float = 5.0               # 그 장애물이 이만큼(m) 넘게 떨어지고 머리가 돌아가면 후진 끝
     grip_near_pre: float = 40.0         # 장애물 앞 이 거리부터 (m)
     grip_near_post: float = 15.0        # 장애물 뒤 이 거리까지 (m)
     obs_brake_scale: float = 1.0        # 장애물 앞 obs_brake_pre m 부터의 계획 감속 배율 (1 = 예전). 작을수록 일찍·약하게 감속
@@ -667,6 +674,14 @@ class PathPlanner:
             else:
                 prev_dp.append(None)
 
+        # 고속 도로 끝 여유 (2026-11-29 Map 61 벌점): 기준 설정 61 벌점 9~14프레임/주행이 s≈1700 한 자리, 138~157 km/h 에서
+        #  계획이 통로 끝(B)에 붙고 차가 그보다 2 m 넘쳐 벌점 경계 밖 (조향 지연 넘침은 속도에 비례)
+        #  → 지점별 계획 속도가 edge_v0 를 넘으면 1 m/s 당 edge_v m 씩 끝 여유를 더함 (DP 끝 비용·평활화 통로, 최대 edge_v_max)
+        ev = [0.0] * (K + 1)
+        if c.edge_v > 0.0:
+            for k in range(1, K + 1):
+                vk = ds / max(t_list[k] - t_list[k - 1], 1e-3) if k < len(t_list) else max(fr.v, 0.0)
+                ev[k] = min(c.edge_v_max, c.edge_v * max(0.0, vk - c.edge_v0))
         # 지점별 비용
         node = [[0.0] * M for _ in range(K + 1)]
         for k in range(1, K + 1):
@@ -675,7 +690,7 @@ class PathPlanner:
                 cost = c.w_cons * (nj - prev_n[k]) ** 2
                 if pd is not None:
                     cost += c.plan_hyst * (nj - pd) ** 2
-                edge = abs(nj) - (B - 1.0)
+                edge = abs(nj) - (B - 1.0 - ev[k])
                 if edge > 0:
                     cost += c.w_edge * edge * edge
                 for lo, hi in blocks[k]:
@@ -838,10 +853,11 @@ class PathPlanner:
                     hi = min(hi, max(blo - c.obs_soft, n[k]))
             if k == 0:
                 lo, hi = n0, n0
-            elif c.edge_soft > 0.0:
+            elif c.edge_soft > 0.0 or ev[k] > 0.0:
                 # 부드러운 도로 끝 여유 (2026-11-28): 평활화한 선은 통로 끝에 붙는데, 조향 지연으로 약 2 m 밀려 벌점이 남
                 #  → 끝에서 edge_soft 만큼 더 안쪽까지만 쓰되, 격자 DP 가 그보다 바깥 칸을 골랐으면(그 길밖에 없는 틈) 원래 끝까지 허용
-                Bs = B - c.edge_soft
+                #  (2026-11-29) 고속 여유 ev[k] 도 같은 방식으로 더함
+                Bs = B - max(c.edge_soft, 0.0) - ev[k]
                 if n[k] >= -Bs:
                     lo = max(lo, -Bs)
                 if n[k] <= Bs:
@@ -1890,7 +1906,15 @@ class RaceBrain:
         k_ff = lerp_list(plan.d, plan.kappa, min(v * 0.15, plan.d[-1]))
         self.kappa_des = 0.7 * k_pp + 0.3 * k_ff
         # 그립 한계 이상으로 조향하지 않음: 앞바퀴가 미끄러지면 브레이크까지 안 듣게 되므로
-        k_lim = 1.08 * self.a_lat * self.grip.get(self.s_key) * self.gs0 / max(v * v, 1.0)
+        # 장애물 근처 그립 배율(gs0)은 속도 계획용 (2026-11-29 Map 61 s≈1700): 장애물 앞 40 m 에 들어오면 gs0 1.30 → 1.0 이라
+        #  160 km/h 에서 조향 곡률 상한이 0.0100 → 0.0077 로 줄어 길이 요구하는 곡률(약 0.01)을 못 꺾고 바깥으로 밀림
+        #  (이미 1.30 그립 속도로 와 있는데 조향만 묶임) → klim_base 면 상한에는 기본 그립 배율을 씀
+        gs_k = c.grip_scale if c.klim_base else self.gs0
+        k_lim = 1.08 * self.a_lat * self.grip.get(self.s_key) * gs_k / max(v * v, 1.0)
+        # 다만 상한을 다 풀면(klim_base) 장애물 근처에서 꺾는 양이 커져 넘침 (사이클 51 Map 31 장애물 세 개 줄) →
+        #  klim_ff 면 계획 경로 자체 곡률(속도 계획이 이미 감안한 곡률)의 klim_ff 배보다는 상한을 낮추지 않음
+        if c.klim_ff > 0.0:
+            k_lim = max(k_lim, c.klim_ff * abs(k_ff))
         grip_capped = abs(self.kappa_des) > k_lim
         self.kappa_des = clamp(self.kappa_des, -k_lim, k_lim)
         self.kdes_sent.append((self.t, self.kappa_des, dt))   # 조향 지연 예측용 기록
@@ -2362,9 +2386,20 @@ class RaceBrain:
             ahead_block = ahead_block or any(0 < d < 8 and abs(m - fr.n) < 2.5 for d, m, _ in fr.opponents)
             near_wall = abs(fr.n) > fr.half - 1.6
             steer = 0.0
+            esc_ok = False
             if near_wall:
                 steer = clamp(fr.psi / 0.3, -1.0, 1.0)       # 후진하며 머리를 도로 쪽으로
-            done = self.state_t > 0.5 and not ahead_block and not near_wall and abs(fr.psi) < 0.35
+            elif self.cfg.esc_psi > 0.0:
+                # 장애물 옆 박힘 탈출 (2026-11-29 Map 61 s≈1948: 막힌 칸 안에 박혀 똑바로 후진 → 같은 줄로 다시 전진 → 부딪힘 7번, 40초)
+                #  → 앞을 막은 가장 가까운 장애물의 빈 쪽(차가 이미 치우친 쪽)으로 후진하며 머리를 esc_psi 만큼 돌려 둠.
+                #  후진 중 조향 s 는 머리를 −s 방향으로 돌림 (벽 쪽 처리와 같은 식). 그 장애물이 esc_dist m 넘게 떨어지고 머리가 돌아가면 끝
+                obs_a = [(d, m) for d, m in fr.obstacles if 0 < d < 12 and abs(m - fr.n) < 3.0]
+                if obs_a:
+                    d0, m0 = min(obs_a)
+                    psi_t = -self.cfg.esc_psi if fr.n < m0 else self.cfg.esc_psi
+                    steer = clamp((fr.psi - psi_t) / 0.3, -1.0, 1.0)
+                    esc_ok = d0 > self.cfg.esc_dist and abs(fr.psi - psi_t) < 0.12
+            done = self.state_t > 0.5 and ((not ahead_block and not near_wall and abs(fr.psi) < 0.35) or esc_ok)
             if done or self.state_t > 4.0:
                 self.state, self.state_t = self.SETTLE, 0.0
             return steer, -0.6, 0.0

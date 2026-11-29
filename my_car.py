@@ -194,6 +194,9 @@ class Config:
     grip_near_post: float = 15.0        # 장애물 뒤 이 거리까지 (m)
     obs_brake_scale: float = 1.0        # 장애물 앞 obs_brake_pre m 부터의 계획 감속 배율 (1 = 예전). 작을수록 일찍·약하게 감속
     obs_brake_pre: float = 100.0
+    kappa_skip: float = 0.0             # 속도 계획에서 차 앞 이 거리(m) 안은 '지금 자세를 바로잡는 곡률' 대신 그 뒤 경로 곡률·도로 곡률을 씀. 0 이면 끔
+    kappa_skip_add: float = 0.0         # 그때 자세 곡률을 그 뒤 경로 곡률보다 이만큼(1/m)까지는 그대로 씀 (0 = 모두 건너뜀)
+    obs_soft: float = 0.0               # 평활화 통로를 장애물·다른 차 막힘 경계에서 이만큼(m) 더 떨어뜨림 (격자 DP 가 고른 칸까지만). 0 이면 끔
     bump_avoid: bool = True            # 센서에 없는 것에 부딪히면 그 자리를 지나갈 때까지만 비켜 감 (다음 바퀴에는 안 씀)
     bump_hold_t: float = 20.0           # 비켜 갈 자리를 유지하는 최대 시간 (초)
     grip_near_range: float = 999.0     # 이 거리(m)보다 먼 장애물은 근처 그립 구간에 쓰지 않음 (센서 범위 끝 깜빡임 방지)
@@ -714,13 +717,16 @@ class PathPlanner:
         for k in range(K + 1):
             lo, hi = -B, B
             is_blocked = False
+            # 장애물 쪽 부드러운 여유 (2026-11-29 Map 31·61 통과 기록): 평활화한 선은 막힌 구간 경계(장애물 중심에서 3.05 m)에
+            #  딱 붙고, 실제 차는 추종 오차로 0.8~1 m 더 들어와 2.0~2.5 m 로 지남 → 이 간격에서 충돌 18번·통과 22번 (2.5~3.0 m 는 3·60)
+            #  → 경계에서 obs_soft 만큼 더 떨어진 곳까지만 쓰되, 격자 DP 가 고른 칸보다 더 좁히지는 않음 (좁은 틈은 그대로 지나감)
             for blo, bhi in blocks[k]:
                 if blo <= n[k] <= bhi:
                     is_blocked = True
                 elif bhi < n[k]:
-                    lo = max(lo, bhi)
+                    lo = max(lo, min(bhi + c.obs_soft, n[k]))
                 elif blo > n[k]:
-                    hi = min(hi, blo)
+                    hi = min(hi, max(blo - c.obs_soft, n[k]))
             if k == 0:
                 lo, hi = n0, n0
             elif c.edge_soft > 0.0:
@@ -788,7 +794,7 @@ class SpeedPlanner:
 
     def build(self, plan: Plan, geo: RoadGeometry, v0: float, mu: List[float],
               a_brake: float, decel: "DecelModel", a_drive: float, drag: float, vcap: float,
-              ax_ratio: float = 1.0, bscale: Optional[List[float]] = None) -> Profile:
+              ax_ratio: float = 1.0, bscale: Optional[List[float]] = None, kskip: float = 0.0) -> Profile:
         """ax_ratio: 제동 방향 그립 / 옆 그립 (1 = 원 모양 마찰원, 1보다 크면 앞뒤로 긴 타원).
         bscale: 지점별 계획 감속 배율 (장애물 앞에서 일찍·약하게 감속). None 이면 모두 1."""
         c = self.cfg
@@ -803,6 +809,18 @@ class SpeedPlanner:
                 kap.append(max(abs(plan.kappa[k]), c.kappa_floor * abs(road)))
             else:
                 kap.append(abs(road))
+        # 차 앞 자세 곡률 건너뛰기 (2026-11-29 Map 31): 계획 경로 첫 지점 곡률은 차의 지금 진행 방향에서 출발해서
+        #  5° 틀어져 있으면 '6.25 m 안에 5° 바로잡기'(약 0.014)가 들어감 → 회피 중 흔들림마다 풀브레이크 (31 제동의 22%,
+        #  대부분 장애물 앞), 브레이크 밟은 채 꺾다 미끄러져 충돌. 조향 지연 0.5초라 차는 그렇게 바로잡지도 못함
+        #  → kappa_skip 안의 지점은 그 바로 뒤 지점의 경로 곡률과 도로 곡률(kappa_floor 배) 중 큰 값
+        #  정상 자세(진행 방향 10° 안, 앞으로, 복구 1.5초 뒤, 15 m/s 넘게)일 때만 (kskip 은 step 이 정함): 충돌 뒤 벽을 향한 자세에서도
+        #  건너뛰면 다시 벽으로 가속 (가짜 조향 지연 차에서 충돌 수백 번)
+        if kskip > 0.0:
+            ks = min(len(plan.kappa) - 1, int(math.ceil(kskip / ds - 1e-6)))
+            for k in range(min(ks, N)):
+                road = geo.curvature(max(0.0, d_list[k] - ds / 2), d_list[k] + ds / 2)
+                steady = max(abs(plan.kappa[ks]), c.kappa_floor * abs(road))
+                kap[k] = max(steady, min(kap[k], steady + c.kappa_skip_add))
         kap = [max(kap[max(0, k - 1):k + 2]) for k in range(N)]   # 앞뒤 지점 중 큰 곡률 사용
         v = []
         for k in range(N):
@@ -1639,8 +1657,12 @@ class RaceBrain:
                 k1 = min(N - 1, int((d + c.grip_near_post) / c.plan_ds) + 1)
                 for k in range(k0, k1 + 1):
                     bsc[k] = c.obs_brake_scale
+        kskip = 0.0
+        if (c.kappa_skip > 0.0 and fr.moving_forward and abs(fr.psi) < 10.0 * DEG and fr.v > 15.0
+                and self.t - self.last_recover_t > 1.5 and not fr.collided):
+            kskip = c.kappa_skip
         prof = self.speed_planner.build(plan, geo, fr.v, mu, self.a_brake, self.decel, self.a_drive, self.drag, vcap,
-                                        ax_ratio, bsc)
+                                        ax_ratio, bsc, kskip)
         self.t_list = prof.t[: c.plan_stations + 1]
         self.last_plan, self.last_prof, self.last_geo, self.last_mu = plan, prof, geo, mu
 

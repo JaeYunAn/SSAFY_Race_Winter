@@ -112,6 +112,7 @@ class Config:
     w_slope: float = 0.8                # 옆으로 움직이는 비용
     w_cons: float = 0.15                # 지난 계획과 다르면 드는 비용 (좌우 흔들림 방지)
     plan_hyst: float = 0.0              # 장애물·다른 차가 없을 때 지난번에 고른 칸에서 벗어나는 비용 (칸 뒤집힘 방지). 0 이면 끔
+    anchor_block_m: float = 1.0e9       # 계획 시작점 고정(plan_anchor)을 막는 장애물·다른 차 거리(m). 이보다 먼 것은 무시 (기본 = 계획 거리 안 모두)
     #  2026-11-25 0.3 으로 실제 주행: Map 161 칸 뒤집힘 7.0 → 8.4%, 조향 흔들림 0.088 → 0.092 로 효과 없고 Map 61 은 8.4초 느려져 끔
     plan_anchor: bool = True            # 장애물·다른 차가 없을 때 새 계획을 차의 자세 대신 지난 계획 위에서 시작 (직선 흔들림 방지)
     w_edge: float = 3.0
@@ -120,6 +121,7 @@ class Config:
     w_line: float = 0.0                # 장애물이 보일 때, 장애물 없는 최소 곡률 선에서 벗어나는 칸의 비용 (최소한의 움직임으로 피하기). 0 이면 끔
     w_toward: float = 0.0              # 장애물 옆을 장애물 쪽으로 움직이며 지나는 칸 이동의 비용 (필요 여유 = 옆 속도 × toward_tau). 0 이면 끔
     toward_tau: float = 0.5            # 그때 쓰는 조향 지연(초)
+    toward_vcap: float = 1.0e9         # 그때 옆 속도 계산에 쓰는 차 속도 상한(m/s) (기본 끝없음)
     lat_buffer: float = 0.8             # 0.1초 제어라 추종 오차를 감안해 옆 여유를 넉넉히
     long_buffer: float = 2.0
     smooth_iters: int = 30
@@ -684,8 +686,10 @@ class PathPlanner:
         #  속도 계획이 다시 붙는 데 필요한 곡률을 봄 (코너에서도 하면 조향 지연 가짜 차 basic 벌점 7 → 75)
         self.anchor_w = 0.0
         near_straight = max(abs(x) for x in kr[:9]) < 0.004
+        # 장애물이 멀면 시작점 고정 (2026-11-29 Map 31 s 680~740 벽 사고, 31 사고 96번 중 22번): 130 m 앞 장애물 하나 때문에 고정이 꺼져
+        #  160 km/h 에서 계획이 밀리는 차를 따라가 20 m 에 2 m 흘러 벽 → anchor_block_m 안에 막힌 구간이 없으면 고정 (기본 끝없음 = 예전)
         if (c.plan_anchor and anchor_ok and near_straight and self.prev_abs
-                and not any(blocks[k] for k in range(1, K + 1))):
+                and not any(blocks[k] for k in range(1, K + 1) if d_list[k] < c.anchor_block_m)):
             pa_d = [p[0] for p in self.prev_abs]
             pa_n = [p[1] for p in self.prev_abs]
             pn0 = lerp_list(pa_d, pa_n, travel)
@@ -722,6 +726,9 @@ class PathPlanner:
                 if not blocks[k]:
                     continue
                 vk = ds / max(t_list[k] - t_list[k - 1], 1e-3) if k < len(t_list) else max(fr.v, 1.0)
+                # 고속에서는 격자 칸 하나(1.5 m) 이동도 옆 속도가 크게 계산되지만 실제 경로는 평활화로 퍼짐
+                #  (사이클 35: 133 km/h 에서 장애물 옆 내내 도로 끝 칸에 붙음) → 옆 속도 계산의 차 속도 상한 toward_vcap
+                vk = min(vk, c.toward_vcap)
                 gain = vk * c.toward_tau / ds
 
                 def tpen(n_from: float, n_to: float) -> float:

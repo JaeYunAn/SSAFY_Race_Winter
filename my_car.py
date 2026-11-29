@@ -110,7 +110,7 @@ class Config:
     plan_stations: int = 24             # 6.25 m × 24 = 150 m
     lanes: int = 11
     profile_length: float = 200.0
-    kappa_floor: float = 0.85           # 레이싱 라인이 줄일 수 있는 곡률의 한계 (속도 계획은 보수적으로)
+    kappa_floor: float = 0.6            # 레이싱 라인이 줄일 수 있는 곡률의 한계 (속도 계획은 보수적으로). 2026-11-29 사이클 55 채택 0.85 → 0.6
     w_curv: float = 4.0e3               # 곡률² 비용
     w_slope: float = 0.8                # 옆으로 움직이는 비용
     w_cons: float = 0.15                # 지난 계획과 다르면 드는 비용 (좌우 흔들림 방지)
@@ -122,8 +122,8 @@ class Config:
     w_side: float = 0.0                 # 장애물을 지난 프레임 계획과 반대쪽으로 피하는 칸의 비용 (피할 방향 뒤집힘 방지). 0 이면 끔
     w_near: float = 6.0                # 장애물 근처 비용 (문호준 2단계 위험 비용)
     w_line: float = 0.0                # 장애물이 보일 때, 장애물 없는 최소 곡률 선에서 벗어나는 칸의 비용 (최소한의 움직임으로 피하기). 0 이면 끔
-    w_toward: float = 0.0              # 장애물 옆을 장애물 쪽으로 움직이며 지나는 칸 이동의 비용 (필요 여유 = 옆 속도 × toward_tau). 0 이면 끔
-    toward_tau: float = 0.5            # 그때 쓰는 조향 지연(초)
+    w_toward: float = 20.0             # 장애물 옆을 장애물 쪽으로 움직이며 지나는 칸 이동의 비용 (필요 여유 = 옆 속도 × toward_tau). 0 이면 끔. 사이클 55 채택
+    toward_tau: float = 0.25           # 그때 쓰는 조향 지연(초). 사이클 55 채택 (0.5 는 고속에서 칸 이동을 과장)
     toward_vcap: float = 1.0e9         # 그때 옆 속도 계산에 쓰는 차 속도 상한(m/s) (기본 끝없음)
     lat_buffer: float = 0.8             # 0.1초 제어라 추종 오차를 감안해 옆 여유를 넉넉히
     long_buffer: float = 2.0
@@ -204,8 +204,8 @@ class Config:
     grip_scale_clear: Optional[float] = None  # 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때의 그립 배율 (None = grip_scale)
     clear_over: Optional[Dict[str, Any]] = None  # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔
     klim_base: bool = False             # True 면 조향 곡률 상한에 장애물 근처 그립 배율 대신 기본 그립 배율(grip_scale)을 씀
-    klim_ff: float = 0.0                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔
-    esc_psi: float = 0.0                # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진)
+    klim_ff: float = 1.4                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔. 사이클 55 채택
+    esc_psi: float = 0.35               # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진). 사이클 55 채택
     esc_dist: float = 5.0               # 그 장애물이 이만큼(m) 넘게 떨어지고 머리가 돌아가면 후진 끝
     grip_near_pre: float = 40.0         # 장애물 앞 이 거리부터 (m)
     grip_near_post: float = 15.0        # 장애물 뒤 이 거리까지 (m)
@@ -213,7 +213,7 @@ class Config:
     obs_brake_pre: float = 100.0
     kappa_skip: float = 0.0             # 속도 계획에서 차 앞 이 거리(m) 안은 '지금 자세를 바로잡는 곡률' 대신 그 뒤 경로 곡률·도로 곡률을 씀. 0 이면 끔
     kappa_skip_add: float = 0.0         # 그때 자세 곡률을 그 뒤 경로 곡률보다 이만큼(1/m)까지는 그대로 씀 (0 = 모두 건너뜀)
-    obs_soft: float = 0.0               # 평활화 통로를 장애물·다른 차 막힘 경계에서 이만큼(m) 더 떨어뜨림 (격자 DP 가 고른 칸까지만). 0 이면 끔
+    obs_soft: float = 0.5               # 평활화 통로를 장애물·다른 차 막힘 경계에서 이만큼(m) 더 떨어뜨림 (격자 DP 가 고른 칸까지만). 0 이면 끔. 사이클 55 채택
     bump_avoid: bool = True            # 센서에 없는 것에 부딪히면 그 자리를 지나갈 때까지만 비켜 감 (다음 바퀴에는 안 씀)
     bump_hold_t: float = 20.0           # 비켜 갈 자리를 유지하는 최대 시간 (초)
     grip_near_range: float = 999.0     # 이 거리(m)보다 먼 장애물은 근처 그립 구간에 쓰지 않음 (센서 범위 끝 깜빡임 방지)

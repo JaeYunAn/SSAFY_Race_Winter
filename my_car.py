@@ -1690,10 +1690,12 @@ class RaceBrain:
         if fr.teleport:
             self.bumps = []
         self.bumps = [b for b in self.bumps if self.t - b[2] < c.bump_hold_t and b[0] - fr.s > -5.0]
+        self.bump_now = []                     # 이번 프레임에 넣은 비켜 가기 표시 (위치를 모르므로 탈출 조향에는 안 씀)
         for sb, nb, _ in self.bumps:
             d = sb - fr.s
             if -5.0 < d < 200.0:
                 fr.obstacles.append((d, nb))
+                self.bump_now.append((d, nb))
         if fr.collided:
             self.last_col_t = self.t
 
@@ -2397,10 +2399,19 @@ class RaceBrain:
                 # 장애물 옆 박힘 탈출 (2026-11-29 Map 61 s≈1948: 막힌 칸 안에 박혀 똑바로 후진 → 같은 줄로 다시 전진 → 부딪힘 7번, 40초)
                 #  → 앞을 막은 가장 가까운 장애물의 빈 쪽(차가 이미 치우친 쪽)으로 후진하며 머리를 esc_psi 만큼 돌려 둠.
                 #  후진 중 조향 s 는 머리를 −s 방향으로 돌림 (벽 쪽 처리와 같은 식). 그 장애물이 esc_dist m 넘게 떨어지고 머리가 돌아가면 끝
-                obs_a = [(d, m) for d, m in fr.obstacles if 0 < d < 12 and abs(m - fr.n) < 3.0]
+                #  센서에 보인 장애물만 (충돌로 추정한 비켜 가기 표시는 차 옆 위치 그대로라 빈 쪽을 정할 근거가 없음 → 예전처럼 똑바로 후진)
+                bnow = getattr(self, "bump_now", [])
+                obs_a = [(d, m) for d, m in fr.obstacles if 0 < d < 12 and abs(m - fr.n) < 3.0 and (d, m) not in bnow]
                 if obs_a:
                     d0, m0 = min(obs_a)
-                    psi_t = -self.cfg.esc_psi if fr.n < m0 else self.cfg.esc_psi
+                    # 빈 쪽: 차가 장애물보다 0.5 m 넘게 치우쳐 있으면 그쪽, 아니면 도로 끝까지 공간이 넓은 쪽 (2026-11-30: 보이지 않는 장애물은
+                    #  '비켜 가기 표시'를 차의 옆 위치 그대로 넣어서 늘 오른쪽으로 정해짐 → 오프라인 '보이지 않는 장애물' 충돌 1 → 3)
+                    off = fr.n - m0
+                    if abs(off) > 0.5:
+                        side = 1.0 if off > 0 else -1.0
+                    else:
+                        side = 1.0 if (fr.half - m0) >= (fr.half + m0) else -1.0
+                    psi_t = side * self.cfg.esc_psi
                     steer = clamp((fr.psi - psi_t) / 0.3, -1.0, 1.0)
                     esc_ok = d0 > self.cfg.esc_dist and abs(fr.psi - psi_t) < 0.12
             done = self.state_t > 0.5 and ((not ahead_block and not near_wall and abs(fr.psi) < 0.35) or esc_ok)

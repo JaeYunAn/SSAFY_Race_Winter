@@ -1,0 +1,1 @@
+{"brake_deadband": 0.5, "tight_scale": 0.85, "frame_frac": 0.45, "clear_over": {"smooth_iters": 120, "edge_soft": 1.5, "grip_scale": 1.4, "kappa_skip": 12.5, "along_gain": 0.25, "along_jump": 1.0}}

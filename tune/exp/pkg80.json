@@ -1,0 +1,1 @@
+{"smooth_iters": 60, "edge_soft": 0.5, "edge_soft_strict": true, "along_gain": 0.25, "along_jump": 1.0, "clear_over": {"smooth_iters": 120, "brake_deadband": 0.5, "edge_soft": 1.5, "edge_soft_strict": true, "grip_scale": 1.4, "kappa_skip": 12.5}}

@@ -100,6 +100,7 @@ class Config:
     edge_margin: float = 0.5            # 차 중심이 도로 끝선 안쪽으로 남길 여유(m). 벌점 경계는 끝선 +1.25 m
     edge_soft: float = 0.5              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔. 2026-11-30 사이클 61 채택
     edge_soft_strict: bool = True       # True 면 edge_soft 의 'DP 가 끝 칸을 골랐으면 허용' 예외를 장애물 막힘이 있는 지점에만. 사이클 61 채택
+    edge_gap_min: float = 0.0           # >0 이면 장애물 막힘이 있는 지점이라도 끝 여유를 둔 뒤 틈이 이만큼(m) 남으면 끝 여유를 지킴. 0 이면 끔
     edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
     edge_v0: float = 30.0
     edge_v_max: float = 2.0
@@ -901,9 +902,14 @@ class PathPlanner:
                 #  (2026-11-29 Map 61 s≈540) 레이싱 라인도 맨 끝 칸을 자주 골라 예외가 늘 걸림 → edge_soft_strict 면
                 #  예외는 그 지점에 장애물·다른 차 막힘이 있을 때만 (좁은 틈은 그대로 지나감)
                 free_k = c.edge_soft_strict and not blocks[k]
-                if n[k] >= -Bs or free_k:
+                # 넓은 틈 (2026-11-30 Map 61 결승 앞 급커브 s≈5713): 장애물 둘(옆 +1.7·+0.1) 왼쪽 틈이 −10 ~ −3.4 로 넓은데도
+                #  막힘이 있는 지점이라 예외가 걸려 선이 끝(−10.0)에 붙고 95~100 km/h 에서 0.3 m 더 밀려 벽에 닿음 (4번 모두)
+                #  → edge_gap_min 이면 끝 여유를 둔 뒤에도 틈이 그만큼 남을 때는 예외를 쓰지 않음 (정말 좁은 틈만 끝까지)
+                gap_lo = c.edge_gap_min > 0.0 and hi - (-Bs) >= c.edge_gap_min
+                gap_hi = c.edge_gap_min > 0.0 and Bs - lo >= c.edge_gap_min
+                if n[k] >= -Bs or free_k or gap_lo:
                     lo = max(lo, -Bs)
-                if n[k] <= Bs or free_k:
+                if n[k] <= Bs or free_k or gap_hi:
                     hi = min(hi, Bs)
             if k > 0 and fin[k] is not None:
                 # 급커브 안쪽 좌표 한계 (위 frame_frac 설명). 격자 DP 가 그 밖을 골랐으면(그 길밖에 없는 틈) 그 칸까지는 허용

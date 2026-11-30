@@ -151,6 +151,7 @@ class Config:
     along_obs_meas: bool = False        # True 면 장애물·다른 차 옆 위치를 옮길 때는 측정한 남은 거리를 씀 (이어 붙인 값은 차 자신의 기준선에만)
     launch_max_t: float = 8.0
     ff_preview: float = 0.15            # 조향 곡률 미리보기 시간(초): 이만큼 앞의 계획 곡률을 피드포워드로 씀
+    frame_frac: float = 0.0             # 커브 안쪽으로는 이 비율 × 반지름까지만 계획 (좌표가 성립하는 범위). 0 이면 끔
     tight_k: float = 0.03               # 이 곡률(1/m, 반지름 33 m) 넘는 급커브 지점은 속도 계획 그립을 tight_scale 배
     tight_scale: float = 1.0            # (1 = 예전)
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
@@ -405,7 +406,8 @@ class SsafyAdapter:
         self.prev_dist = list(dist)
         # 로그용 진단 (2026-11-29 Map 61 결승 앞 급커브): [통과 칸, 남은 거리, a_mag, 이전 구간 방향°, 다음 구간 방향°, 지운 꺾임°]
         self.dbg = [k_pass, round(along, 2), round(a_mag, 2), round(self.prev_seg_rel / DEG, 1),
-                    round(th[0] / DEG, 1), getattr(self, "zeroed", [])]
+                    round(th[0] / DEG, 1), getattr(self, "zeroed", []),
+                    [round(x, 2) for x in dist[:5]], round(tm, 2), [round(a / DEG, 1) for a in th[:4]]]
         self.zeroed = []
 
         # ---- 매끈한 기준선 ----
@@ -693,6 +695,17 @@ class PathPlanner:
         # 고속 도로 끝 여유 (2026-11-29 Map 61 벌점): 기준 설정 61 벌점 9~14프레임/주행이 s≈1700 한 자리, 138~157 km/h 에서
         #  계획이 통로 끝(B)에 붙고 차가 그보다 2 m 넘쳐 벌점 경계 밖 (조향 지연 넘침은 속도에 비례)
         #  → 지점별 계획 속도가 edge_v0 를 넘으면 1 m/s 당 edge_v m 씩 끝 여유를 더함 (DP 끝 비용·평활화 통로, 최대 edge_v_max)
+        # 급커브 안쪽 좌표 한계 (2026-11-30 Map 61 결승 직전 80° 급커브 두 개, 반지름 약 21 m): 레이싱 라인이 넓은 길(반폭 11) 을 다 써서
+        #  차가 커브 안쪽으로 중심선에서 11.5 m 까지 들어감 = 반지름의 절반 넘게. 그러면 '중심선 따라 거리 s / 옆 거리 n' 좌표가 성립하지 않아
+        #  (커브 중심 근처) 경유점 구간이 바뀔 때 s 가 13 m·진행 방향이 약 40° 튀고 조향이 흔들려 출구 장애물에 닿음 (기준 설정도 거의 매번)
+        #  → 커브 안쪽으로는 frame_frac × 반지름 까지만 (곡률로만 정해짐, 반지름 40 m 넘는 코너엔 영향 없음). 0 이면 끔
+        fin: List[Optional[Tuple[float, float]]] = [None] * (K + 1)
+        if c.frame_frac > 0.0:
+            for k in range(1, K + 1):
+                kk_ = max(abs(kr[k]), abs(kr[k - 1]))
+                if kk_ > 1e-4:
+                    sgn = 1.0 if (kr[k] if abs(kr[k]) >= abs(kr[k - 1]) else kr[k - 1]) > 0 else -1.0
+                    fin[k] = (sgn, c.frame_frac / kk_)
         ev = [0.0] * (K + 1)
         if c.edge_v > 0.0:
             for k in range(1, K + 1):
@@ -709,6 +722,8 @@ class PathPlanner:
                 edge = abs(nj) - (B - 1.0 - ev[k])
                 if edge > 0:
                     cost += c.w_edge * edge * edge
+                if fin[k] is not None and nj * fin[k][0] > fin[k][1]:
+                    cost += BIG * 0.01           # 급커브 안쪽 좌표 한계 밖 (아래 frame_frac 설명)
                 for lo, hi in blocks[k]:
                     if lo <= nj <= hi:
                         cost += BIG
@@ -881,6 +896,13 @@ class PathPlanner:
                     lo = max(lo, -Bs)
                 if n[k] <= Bs or free_k:
                     hi = min(hi, Bs)
+            if k > 0 and fin[k] is not None:
+                # 급커브 안쪽 좌표 한계 (위 frame_frac 설명). 격자 DP 가 그 밖을 골랐으면(그 길밖에 없는 틈) 그 칸까지는 허용
+                sgn, lim = fin[k]
+                if sgn > 0:
+                    hi = min(hi, max(lim, n[k]))
+                else:
+                    lo = max(lo, min(-lim, n[k]))
             lo_l.append(lo)
             hi_l.append(hi)
             blocked.append(is_blocked and k > 0)

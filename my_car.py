@@ -99,7 +99,13 @@ class Config:
     obstacle_width: float = 2.0
     edge_margin: float = 0.5            # 차 중심이 도로 끝선 안쪽으로 남길 여유(m). 벌점 경계는 끝선 +1.25 m
     edge_soft: float = 0.5              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔. 2026-11-30 사이클 61 채택
+    edge_soft_frac: float = 0.0         # >0 이면 edge_soft 대신 '도로 반폭 × 이 값' 을 끝 여유로 씀 (넓은 길은 넓게, 좁은 길은 좁게). 0 이면 끔
     edge_soft_strict: bool = True       # True 면 edge_soft 의 'DP 가 끝 칸을 골랐으면 허용' 예외를 장애물 막힘이 있는 지점에만. 사이클 61 채택
+    soft_return: float = 0.0            # >0 이면 차가 부드러운 끝 여유선 밖에 있을 때 통로를 차 위치에서 이 거리(m)에 걸쳐 여유선으로 되돌림. 0 이면 끔
+    edge_pred: float = 0.0              # >0 이면 차가 도로 끝 쪽으로 움직일 때 '조향 지연·그립으로 더 밀릴 거리' × 이 값만큼 가까운 지점의 끝 여유를 늘림. 0 이면 끔
+    edge_pred_lag: float = 0.5          # 그때 쓰는 조향 지연(초)
+    edge_pred_alat: float = 12.0        # 그때 쓰는 옆 가속(m/s²)
+    edge_pred_max: float = 3.0          # 늘리는 여유의 상한(m)
     edge_gap_min: float = 0.0           # >0 이면 장애물 막힘이 있는 지점이라도 끝 여유를 둔 뒤 틈이 이만큼(m) 남으면 끝 여유를 지킴. 0 이면 끔
     edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
     edge_v0: float = 30.0
@@ -159,6 +165,8 @@ class Config:
     metric_kappa: bool = False          # True 면 계획 경로 곡률을 옆 위치의 기하 배율까지 넣어 계산 (커브 안쪽은 실제 반지름이 작음)
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
     ld_max: float = 32.0
+    ld_hi: float = 0.0                  # >0 이면 ld_hi_v(m/s) 넘는 속도에서 1 m/s 당 이만큼(m) 목표점을 더 멀리 (고속 추종 과잉 줄이기). 0 이면 끔
+    ld_hi_v: float = 30.0
     straight_mode: bool = True         # 직선 모드: 곧은 길에서는 먼 점(straight_look_t 초 앞)을 겨누고 천천히만 고침. 끄려면 False
     straight_look_t: float = 2.0
     straight_ld_max: float = 120.0
@@ -177,6 +185,9 @@ class Config:
     slide_release: bool = False         # 제동 중 차가 명령보다 더 돌면(오버스티어) 브레이크를 풂
     slide_k: float = 0.012              # 미끄러짐 판단 곡률 차 (1/m)
     slide_brake: float = 0.2            # 미끄러질 때 남기는 제동
+    brake_fric: bool = False            # True 면 고속에서 목표 곡률이 쓰는 옆 그립만큼 브레이크를 마찰원 안으로 줄임 (최소 brake_fric_min)
+    brake_fric_min: float = 0.3
+    brake_fric_v: float = 25.0          # 이 속도(m/s, 90 km/h) 넘을 때만
     brake_deadband: float = 0.0        # 이 값보다 약한 제동은 (장애물·다른 차 100 m 안에 없을 때) 밟지 않음. 0 이면 끔
     deadband_throttle: float = 1.0      # 약한 제동 대신 낼 스로틀
     deadband_clear_only: bool = False   # True 면 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때만 약한 제동 없애기
@@ -647,7 +658,8 @@ class PathPlanner:
         c = self.cfg
         ds = c.plan_ds
         K = len(d_list) - 1
-        Bs = B - c.edge_soft if c.edge_soft > 0.0 else B
+        es = getattr(self, "es_now", c.edge_soft)
+        Bs = B - es if es > 0.0 else B
         if self.free_abs:
             fa_d = [p[0] for p in self.free_abs]
             fa_n = [p[1] for p in self.free_abs]
@@ -676,10 +688,27 @@ class PathPlanner:
         c = self.cfg
         K, M, ds = c.plan_stations, self.M, c.plan_ds
         B = max(0.5, fr.half - 0.5 * c.car_width - c.edge_margin)
+        # 도로 폭에 비례한 끝 여유 (2026-11-30): 61(반폭 11 m) 은 1.0 이 필요 (s≈5712 벽이 도로 끝선 바로 밖), 31(반폭 8 m) 은 1.0 이면 통로가 ±6.5 로 좁아
+        #  고속에서 여유선을 자주 넘고 그때 자세 곡률로 목표 속도가 무너짐 (31 s≈1900~1960 사고: 여유 0.5 에서 8번 중 2번, 1.0 에서 8번 중 5번)
+        es = c.edge_soft
+        if c.edge_soft_frac > 0.0:
+            es = c.edge_soft_frac * max(fr.half - 1.25, 1.0)
+        self.es_now = es
         lanes = [-B + 2 * B * j / (M - 1) for j in range(M)]
         d_list = [k * ds for k in range(K + 1)]
         kr = [geo.curvature(max(0.0, d - ds / 2), d + ds / 2) for d in d_list]
         blocks = self._blocks(fr, d_list, t_list)
+        # 끝 쪽으로 가는 차의 밀림 여유 (2026-11-30 Map 31 s≈1900~1960, Map 10 s≈1901): 150~180 km/h 로 끝선(−6.5) 쪽 계획을 따라가며
+        #  진행 방향 −6 ~ −10° 로 다가가 계획보다 3 m 더 밀려 벌점선 밖 (조향을 되돌려도 지연 0.5초 동안 40 m/s 로 옆으로 흐름).
+        #  옆 속도 u = v·sin(psi) 로 끝 쪽에 다가가면, 멈추는 데 드는 옆 거리 |u|·지연 + u²/(2·옆 가속) 만큼
+        #  가까운 지점(그 거리를 가는 동안)의 그쪽 끝 여유를 늘려 계획선이 미리 돌아오게 함. 장애물 틈을 막으면 쓰지 않음
+        ep_m, ep_side, ep_d = 0.0, 0.0, -1.0
+        if c.edge_pred > 0.0 and fr.v > 15.0 and fr.moving_forward:
+            u = fr.v * math.sin(clamp(fr.psi, -0.6, 0.6))
+            if abs(u) > 0.3:
+                ep_m = min(c.edge_pred_max, c.edge_pred * (abs(u) * c.edge_pred_lag + u * u / (2.0 * c.edge_pred_alat)))
+                ep_side = 1.0 if u > 0 else -1.0
+                ep_d = fr.v * (c.edge_pred_lag + abs(u) / c.edge_pred_alat) + 10.0
 
         # 지난 계획 (현재 위치 기준으로 옮김)
         prev_n = []
@@ -894,11 +923,11 @@ class PathPlanner:
                     hi = min(hi, max(blo - c.obs_soft, n[k]))
             if k == 0:
                 lo, hi = n0, n0
-            elif c.edge_soft > 0.0 or ev[k] > 0.0:
+            elif es > 0.0 or ev[k] > 0.0:
                 # 부드러운 도로 끝 여유 (2026-11-28): 평활화한 선은 통로 끝에 붙는데, 조향 지연으로 약 2 m 밀려 벌점이 남
                 #  → 끝에서 edge_soft 만큼 더 안쪽까지만 쓰되, 격자 DP 가 그보다 바깥 칸을 골랐으면(그 길밖에 없는 틈) 원래 끝까지 허용
                 #  (2026-11-29) 고속 여유 ev[k] 도 같은 방식으로 더함
-                Bs = B - max(c.edge_soft, 0.0) - ev[k]
+                Bs = B - max(es, 0.0) - ev[k]
                 #  (2026-11-29 Map 61 s≈540) 레이싱 라인도 맨 끝 칸을 자주 골라 예외가 늘 걸림 → edge_soft_strict 면
                 #  예외는 그 지점에 장애물·다른 차 막힘이 있을 때만 (좁은 틈은 그대로 지나감)
                 free_k = c.edge_soft_strict and not blocks[k]
@@ -911,6 +940,23 @@ class PathPlanner:
                     lo = max(lo, -Bs)
                 if n[k] <= Bs or free_k or gap_hi:
                     hi = min(hi, Bs)
+            if k > 0 and c.soft_return > 0.0 and es > 0.0 and d_list[k] < c.soft_return:
+                # 부드러운 끝 여유선 밖에서 천천히 돌아오기 (2026-11-30 Map 31 s≈1932): 차가 여유선(−6.5) 밖 −7.1 에 있으면 계획이
+                #  6 m 안에 −6.5 로 돌아와야 해서 첫 지점 곡률이 커지고 목표 속도가 149 → 77 → 50 km/h 로 무너짐 → 146 km/h 에서 급제동, 벌점선 밖.
+                #  여유선은 벽이 아니라 선호 (진짜 한계 B 는 그 밖) → 차가 그 밖이면 그 쪽 통로를 차 위치에서 soft_return m 에 걸쳐 여유선으로 이음
+                #  (그 쪽 한계가 여유선 자체일 때만. 장애물 쪽 한계는 그대로)
+                Bs_r = B - es - ev[k]
+                w_r = d_list[k] / c.soft_return
+                if n0 < -Bs_r and abs(lo - (-Bs_r)) < 1e-6:
+                    lo = max(-B, n0 + (-Bs_r - n0) * w_r)
+                elif n0 > Bs_r and abs(hi - Bs_r) < 1e-6:
+                    hi = min(B, n0 + (Bs_r - n0) * w_r)
+            if k > 0 and ep_m > 0.0 and d_list[k] <= ep_d:
+                Bp = B - max(es, 0.0) - ep_m
+                if ep_side > 0 and Bp >= lo + 0.3:
+                    hi = min(hi, Bp)
+                elif ep_side < 0 and -Bp <= hi - 0.3:
+                    lo = max(lo, -Bp)
             if k > 0 and fin[k] is not None:
                 # 급커브 안쪽 좌표 한계 (위 frame_frac 설명). 격자 DP 가 그 밖을 골랐으면(그 길밖에 없는 틈) 그 칸까지는 허용
                 sgn, lim = fin[k]
@@ -1957,6 +2003,11 @@ class RaceBrain:
         cx0, cy0 = geo.path_point(d0, n_p)
         head = geo.heading(d0) + psi_p
         Ld_n = clamp(c.ld_gain * v + 5.0, 6.0, c.ld_max)
+        if c.ld_hi > 0.0 and v > c.ld_hi_v:
+            # 고속 목표점 (2026-11-30 Map 31 s≈1900~1960): 160 km/h 에서 목표점 20 m = 0.43초 거리로 조향 지연 0.5초보다 짧아
+            #  차의 진행 방향이 계획 기울기의 약 2배까지 넘침 (계획 −4° 에 차 −7 ~ −10°) → 끝선 밖 3 m. 저속(급한 길)은 그대로 두고
+            #  ld_hi_v 넘는 속도에서만 늘림 (전체를 늘린 사이클 70 ld_gain 0.45 는 61 급한 길에서 코너를 잘라 나빠짐)
+            Ld_n = min(Ld_n + c.ld_hi * (v - c.ld_hi_v), c.ld_max + c.ld_hi * (v - c.ld_hi_v))
         # 직선 모드 (작대기처럼 1자로, 2026-11-25 Map 161 실측으로 넣음): 계획이 1자로 고정된 뒤에도 차가 그 선을 중심으로
         #  약 2.4초 주기로 흔들림 (150 km/h ±0.35 m, 185 km/h ±0.9 m·±3°, 조향 ±0.17 → 직선에서 옆 가속 약 11 m/s²).
         #  목표점 거리 32 m 는 50 m/s 에서 '선으로 되돌아오는 주기'가 약 2.8초라 조향 지연 0.5초에 여유가 거의 없음.
@@ -2114,6 +2165,13 @@ class RaceBrain:
                 err = self.kappa_meas - kd_lag
                 if abs(err) > c.slide_k and err * self.kappa_meas > 0.0:
                     brake = c.slide_brake
+            if c.brake_fric and v > c.brake_fric_v and brake > c.brake_fric_min:
+                # 꺾으면서 세게 밟지 않기 (2026-11-30 Map 31 s≈1900~1960, Map 10 s≈1901): 175~181 km/h 로 장애물 앞 차선을 바꾸며
+                #  풀브레이크 → 오른쪽 조향 +0.3 ~ +0.8 인데 측정 곡률 0 근처 (앞바퀴 포화), 계획보다 3 m 더 밀려 벌점선 밖.
+                #  목표 곡률이 쓰는 옆 가속 v²|κ| 가 옆 그립 한계에 가까우면 제동은 마찰원 나머지 √(1 − 비율²) 까지만 (최소 brake_fric_min)
+                a_lat_lim = max(self.a_lat * self.grip.get(self.s_key) * self.gs0, 1.0)
+                q = min(v * v * abs(self.kappa_des) / a_lat_lim, 1.0)
+                brake = min(brake, max(c.brake_fric_min, math.sqrt(1.0 - q * q)))
             if c.reverse_brake and brake >= 0.95 and v > 8.0:
                 throttle = -1.0                          # 후진 기어 제동 (선택)
         if fr.v < -0.3:                                  # 아직 뒤로 가고 있으면 멈추고 출발

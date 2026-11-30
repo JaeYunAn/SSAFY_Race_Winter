@@ -149,6 +149,7 @@ class Config:
     along_gain: float = 1.0             # 다음 경유점까지 남은 거리를 측정값(직선 투영)으로 보정하는 비율 (1 = 매 프레임 측정값 그대로)
     along_jump: float = 1.0e9           # 측정값이 예측과 이보다(m) 크게 어긋날 때만 along_gain 으로 천천히 보정 (기본 = 늘 측정값)
     launch_max_t: float = 8.0
+    ff_preview: float = 0.15            # 조향 곡률 미리보기 시간(초): 이만큼 앞의 계획 곡률을 피드포워드로 씀
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
     ld_max: float = 32.0
     straight_mode: bool = True         # 직선 모드: 곧은 길에서는 먼 점(straight_look_t 초 앞)을 겨누고 천천히만 고침. 끄려면 False
@@ -1919,7 +1920,9 @@ class RaceBrain:
         xc = dx * cp + dy * sp
         yc = -dx * sp + dy * cp
         k_pp = 2.0 * yc / max(xc * xc + yc * yc, 1.0)
-        k_ff = lerp_list(plan.d, plan.kappa, min(v * 0.15, plan.d[-1]))
+        # 곡률 미리보기 (2026-11-30): 조향 지연 0.5초인데 미리보기는 0.15초 앞 → 코너 진입·탈출마다 조향이 늦어 고속 옆 이동에서 넘침.
+        #  ff_preview 초 앞의 계획 곡률을 씀 (기본 0.15 = 예전)
+        k_ff = lerp_list(plan.d, plan.kappa, min(v * c.ff_preview, plan.d[-1]))
         self.kappa_des = 0.7 * k_pp + 0.3 * k_ff
         # 그립 한계 이상으로 조향하지 않음: 앞바퀴가 미끄러지면 브레이크까지 안 듣게 되므로
         # 장애물 근처 그립 배율(gs0)은 속도 계획용 (2026-11-29 Map 61 s≈1700): 장애물 앞 40 m 에 들어오면 gs0 1.30 → 1.0 이라

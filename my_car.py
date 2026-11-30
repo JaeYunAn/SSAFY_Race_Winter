@@ -98,8 +98,8 @@ class Config:
     obstacle_length: float = 2.0        # 장애물은 모든 맵에서 2 m × 2 m
     obstacle_width: float = 2.0
     edge_margin: float = 0.5            # 차 중심이 도로 끝선 안쪽으로 남길 여유(m). 벌점 경계는 끝선 +1.25 m
-    edge_soft: float = 0.0              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔
-    edge_soft_strict: bool = False      # True 면 edge_soft 의 'DP 가 끝 칸을 골랐으면 허용' 예외를 장애물 막힘이 있는 지점에만
+    edge_soft: float = 0.5              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔. 2026-11-30 사이클 61 채택
+    edge_soft_strict: bool = True       # True 면 edge_soft 의 'DP 가 끝 칸을 골랐으면 허용' 예외를 장애물 막힘이 있는 지점에만. 사이클 61 채택
     edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
     edge_v0: float = 30.0
     edge_v_max: float = 2.0
@@ -128,7 +128,7 @@ class Config:
     toward_vcap: float = 1.0e9         # 그때 옆 속도 계산에 쓰는 차 속도 상한(m/s) (기본 끝없음)
     lat_buffer: float = 0.8             # 0.1초 제어라 추종 오차를 감안해 옆 여유를 넉넉히
     long_buffer: float = 2.0
-    smooth_iters: int = 30
+    smooth_iters: int = 60              # 2026-11-30 사이클 61 채택 30 → 60 (레이싱 라인 수렴, 계산 시간 주기 안)
 
     # 초기 추정값 (일부러 보수적으로, 달리면서 실측으로 바뀜)
     a_lat_init: float = 9.0

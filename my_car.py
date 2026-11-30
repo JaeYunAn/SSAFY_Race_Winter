@@ -148,6 +148,7 @@ class Config:
     launch_glitch_deg: float = 60.0
     along_gain: float = 1.0             # 다음 경유점까지 남은 거리를 측정값(직선 투영)으로 보정하는 비율 (1 = 매 프레임 측정값 그대로)
     along_jump: float = 1.0e9           # 측정값이 예측과 이보다(m) 크게 어긋날 때만 along_gain 으로 천천히 보정 (기본 = 늘 측정값)
+    along_obs_meas: bool = False        # True 면 장애물·다른 차 옆 위치를 옮길 때는 측정한 남은 거리를 씀 (이어 붙인 값은 차 자신의 기준선에만)
     launch_max_t: float = 8.0
     ff_preview: float = 0.15            # 조향 곡률 미리보기 시간(초): 이만큼 앞의 계획 곡률을 피드포워드로 씀
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
@@ -329,6 +330,7 @@ class SsafyAdapter:
         a_mag = math.sqrt(max(dist[0] ** 2 - tm * tm, 0.0)) if dist else 0.5 * L
         teleport = False
         k_pass = 0
+        along_m: Optional[float] = None          # 측정한 남은 거리 (API 경유점 구간 기준, 장애물 옆 위치 옮길 때 씀)
         if self.prev_along is None or not dist or not self.prev_dist:
             along = a_mag
         else:
@@ -353,6 +355,7 @@ class SsafyAdapter:
                 score, k_pass, moved = best
                 pred = self.prev_along - moved + k_pass * L
                 a_meas = a_mag if abs(a_mag - pred) <= abs(-a_mag - pred) else -a_mag
+                along_m = a_meas
                 # 급커브 기준선 이어 붙이기 (2026-11-29 Map 61): 경유점 한 칸에 25~52° 꺾이는 커브에서 차가 안쪽을 자르면 API 가
                 #  다음 경유점으로 일찍 넘어가는데(남은 거리 6.2 m 인데 다음 칸), 남은 거리를 직선 투영(a_mag)으로 바로 다시 잡으면
                 #  구간 안 위치가 튀어 누적 거리가 7~13 m, 기준선 방향이 약 38° 한 번에 바뀜 (61 한 바퀴 16번, 그 순간 조향 −1 → +1)
@@ -428,11 +431,17 @@ class SsafyAdapter:
         knot_d.append(along + L * 20)
         knot_th.append(th[19] - h_c)
 
+        # 장애물·다른 차 옆 위치를 기준선으로 옮길 때의 남은 거리 (2026-11-30): 남은 거리를 이어 붙이는 동안(along_gain) 측정값과
+        #  어긋나면 커브 안 장애물의 경유점 구간이 잘못 잡혀 옆 위치가 틀어짐 (61 s≈1947·2116 새 사고, 이어 붙이기 켠 4번 중 3번)
+        #  → along_obs_meas 면 장애물 쪽은 측정값(API 경유점 구간)으로
+        al_o = along_m if (c.along_obs_meas and along_m is not None) else along
+        u_o = L - al_o
+
         def lat_offset(d: float) -> float:
-            if d < along:
-                return self._bulge(Vp, V[0], clamp(u + d, -L, 2 * L), L)
-            k = min(int((d - along) // L), 19)
-            uu = d - along - k * L
+            if d < al_o:
+                return self._bulge(Vp, V[0], clamp(u_o + d, -L, 2 * L), L)
+            k = min(int((d - al_o) // L), 19)
+            uu = d - al_o - k * L
             a0 = V[k] - th[k]
             a1 = (V[k + 1] if k + 1 < 20 else th[k]) - th[k]
             return self._bulge(a0, a1, uu, L)
@@ -447,7 +456,7 @@ class SsafyAdapter:
             d = _field(o, "dist", 1)
             m = _field(o, "to_middle", 2)
             sp = _field(o, "speed", 3) / 3.6
-            if d > -u:
+            if d > -u_o:
                 m -= lat_offset(d)
             opponents.append((d, m, sp))
 

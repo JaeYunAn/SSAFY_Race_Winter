@@ -154,6 +154,8 @@ class Config:
     frame_frac: float = 0.0             # 커브 안쪽으로는 이 비율 × 반지름까지만 계획 (좌표가 성립하는 범위). 0 이면 끔
     tight_k: float = 0.03               # 이 곡률(1/m, 반지름 33 m) 넘는 급커브 지점은 속도 계획 그립을 tight_scale 배
     tight_scale: float = 1.0            # (1 = 예전)
+    kmeas_course: bool = False          # True 면 측정 곡률을 절대 진행 방향(moving_angle + 지나온 경유점 꺾임 누적)의 변화율로 계산
+    metric_kappa: bool = False          # True 면 계획 경로 곡률을 옆 위치의 기하 배율까지 넣어 계산 (커브 안쪽은 실제 반지름이 작음)
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
     ld_max: float = 32.0
     straight_mode: bool = True         # 직선 모드: 곧은 길에서는 먼 점(straight_look_t 초 앞)을 겨누고 천천히만 고침. 끄려면 False
@@ -259,6 +261,7 @@ class Frame:
     teleport: bool = False                    # 리셋 등으로 위치가 갑자기 바뀜
     lap_len_found: Optional[float] = None     # 이번 프레임에 랩 길이를 알아냈으면 그 값
     launch_glitch: bool = False               # 첫 경유점 전인데 도로 정보가 엉터리 (출발 지점의 경유점 배치 문제)
+    course: float = 0.0                       # 절대 진행 방향 (rad): moving_angle + 지나온 경유점 구간 꺾임 누적 (기준선과 무관)
     time: Optional[float] = None
 
 
@@ -302,6 +305,7 @@ class SsafyAdapter:
         self.start_win: Optional[List[int]] = None
         self.start_win_wp = 0
         self.cum_turn = 0
+        self.course_base = 0.0           # 지금 경유점 구간의 절대 방향 (출발 구간 = 0, rad)
 
     # ---- 구간 기준 직선 대비 매끈한 기준선의 옆 위치 ----
     @staticmethod
@@ -383,6 +387,11 @@ class SsafyAdapter:
                 self.wp_count = int(round((s_target + (self.u0 or 0.0) - (L - along)) / L))
         elif k_pass != 0 and self.prev_th is not None:
             po = self.prev_th
+            # 절대 진행 방향용: 새 구간 방향 = 옛 구간 기준 po[k_pass−1] (뒤로 지나면 새 th 기준으로 되돌림)
+            if 1 <= k_pass <= len(po):
+                self.course_base += po[k_pass - 1]
+            elif k_pass < 0 and -k_pass <= len(th):
+                self.course_base -= th[-k_pass - 1]
             if k_pass >= 1:
                 turns = [po[0]] if k_pass == 1 else [po[0], po[1] - po[0]]
                 # 출발 지점 엉터리 각도(2026-11-26 Map 61·70·71: ±150°)는 0 으로: 실제 도로는 10 m 에 60° 넘게 꺾이지 않음.
@@ -484,7 +493,7 @@ class SsafyAdapter:
         if k_pass >= 1 and self.lap_wp is None and not teleport:
             lap_found = self._detect_lap([int(round(a)) for a in ang[:20]])
 
-        return Frame(v=v, n=n, psi=psi, obstacles=obstacles, opponents=opponents,
+        return Frame(v=v, n=n, psi=psi, obstacles=obstacles, opponents=opponents, course=ma + self.course_base,
                      collided=bool(_get(raw, "collided", False)), half=half_limit,
                      knot_d=knot_d, knot_th=knot_th, kr0=kr0, kr_next=kr_next, s=s,
                      moving_forward=fwd, progress_api=prog, n_raw=tm, teleport=teleport, launch_glitch=launch_glitch,
@@ -939,6 +948,14 @@ class PathPlanner:
                 kappa.append(kr[k] + (ext[k + 2] - 2 * ext[k + 1] + ext[k]) / (ds * ds))
             else:
                 kappa.append(kr[k])
+        # 곡률의 기하 배율 (2026-11-30 Map 61 결승 직전 급커브): 위 곡률은 '기준선 곡률 + 옆 위치 2차 미분' 근사라
+        #  커브 안쪽에서 실제 반지름이 작아지는 것을 빼먹음. 기준선 위 곡선 P = C(s) + n·N(s) 의 곡률은
+        #  (1 − n·kr) = a 라 두면 약 kr/a + n''/a² (옆 기울기 작을 때). 반지름 15 m 커브 안쪽 7 m 면 a = 0.55 → 실제 곡률 1.8배
+        #  → 속도 계획이 53 km/h 를 허용, 차는 그 속도로 못 돌아 바깥(출구 장애물 쪽)으로 밀림. 반지름 200 m 커브 7 m 면 3.5% 차이
+        if c.metric_kappa:
+            for k in range(K + 1):
+                a_ = clamp(1.0 - n[k] * kr[k], 0.3, 3.0)
+                kappa[k] = kr[k] / a_ + (kappa[k] - kr[k]) / (a_ * a_)
         self.prev_abs = [(travel + d, nn) for d, nn in zip(d_list, n)]
         return Plan(d_list, n, kappa, blocked, lo_l, hi_l)
 
@@ -1380,6 +1397,8 @@ class RaceBrain:
         self.f_v = AlphaBeta(0.06)
         self.f_psi = AlphaBeta(0.05)
         self.f_n = AlphaBeta(0.05)
+        self.f_course = AlphaBeta(0.05)
+        self.kmc = 0.0                                           # 절대 진행 방향으로 잰 곡률 (로그·kmeas_course 용)
         self.drive_model = DriveModel(self.a_drive, self.drag)
         self.hist: List[Tuple[float, float, float, float]] = []   # (시간, 속도, 스로틀, 브레이크)
         self.prev_steer = 0.0
@@ -1672,6 +1691,7 @@ class RaceBrain:
             self.f_v.reset(fr.v)
             self.f_psi.reset(fr.psi)
             self.f_n.reset(fr.n)
+            self.f_course.x = None
             self.kappa_meas = 0.0
             self.kdes_lagged = 0.0
             self.integ = 0.0
@@ -1747,10 +1767,25 @@ class RaceBrain:
         self.psi_rate = psi_rate
         kr0 = fr.kr0
         self.road_steady = abs(kr0 - fr.kr_next) < 0.15 * abs(kr0) + 0.0008
+        # 절대 진행 방향 변화율로 잰 곡률 (2026-11-30 Map 61 결승 직전 급커브): 아래 식은 '기준선 대비 방향 변화율 + 기준선 곡률'이라
+        #  커브 안쪽을 자를 때 기준선 위치가 한 프레임에 10 m 튀면 기준선 방향이 약 30° 한 번에 바뀌어 측정 곡률이 −0.22 처럼 엉터리
+        #  → 조향 적분이 +0.5 (상한) 까지 쌓여 다음 커브에서 조향이 반만 나감 (목표 −0.08 인데 조향 −0.05 ~ −0.4), 출구 장애물 충돌.
+        #  moving_angle(지금 경유점 구간 기준) + 지나온 구간 꺾임 누적은 기준선과 무관하게 이어짐. 한 프레임 0.35 rad 넘게 바뀌면
+        #  (후진 전환·경유점 판정 어긋남·출발 엉터리 각도) 끊긴 것으로 보고 다시 잡음
+        kmc_ok = False
+        if fr.v > 3.0 and fr.moving_forward and not fr.teleport and self.f_course.x is not None \
+                and abs(fr.course - (self.f_course.x + self.f_course.r * dt)) < 0.35:
+            _, c_rate = self.f_course.update(fr.course, dt)
+            self.kmc = c_rate / fr.v
+            kmc_ok = True
+        else:
+            self.f_course.reset(fr.course)
         if fr.v > 3.0:
             denom = 1.0 - fr.n * kr0
             denom = denom if abs(denom) > 0.3 else 0.3
             km = psi_rate / fr.v + kr0 * math.cos(fr.psi) / denom
+            if c.kmeas_course and kmc_ok:
+                km = self.kmc
             self.kappa_meas += (1.0 - math.exp(-dt / 0.05)) * (km - self.kappa_meas)
         else:
             a_long = 0.0
@@ -2157,7 +2192,7 @@ class RaceBrain:
             "vlim": self._vlim_dbg(),
             "bcap": round(self.brake_cap, 2), "slag": self.lag_taus[self.lag_best], "smw": round(self.smith_w, 2),
             "ld": round(self.ld_f, 1) if self.ld_f is not None else None,
-            "kdes": round(self.kappa_des, 5), "kmeas": round(self.kappa_meas, 5),
+            "kdes": round(self.kappa_des, 5), "kmeas": round(self.kappa_meas, 5), "kmc": round(self.kmc, 5),
             "alat": round(self.a_lat, 2), "abrk": round(self.a_brake, 2), "gain": round(self.steer_gain.get(max(fr.v, 0.0)), 4),
             "tp": fr.teleport, "stale": self.stale_now, "anc": round(self.planner.anchor_w, 2), "lch": self.launch_on,
             "wpd": getattr(self.adapter, "dbg", None), "hl": round(fr.half, 2),

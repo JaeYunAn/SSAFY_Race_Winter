@@ -151,6 +151,8 @@ class Config:
     along_obs_meas: bool = False        # True 면 장애물·다른 차 옆 위치를 옮길 때는 측정한 남은 거리를 씀 (이어 붙인 값은 차 자신의 기준선에만)
     launch_max_t: float = 8.0
     ff_preview: float = 0.15            # 조향 곡률 미리보기 시간(초): 이만큼 앞의 계획 곡률을 피드포워드로 씀
+    tight_k: float = 0.03               # 이 곡률(1/m, 반지름 33 m) 넘는 급커브 지점은 속도 계획 그립을 tight_scale 배
+    tight_scale: float = 1.0            # (1 = 예전)
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
     ld_max: float = 32.0
     straight_mode: bool = True         # 직선 모드: 곧은 길에서는 먼 점(straight_look_t 초 앞)을 겨누고 천천히만 고침. 끄려면 False
@@ -967,7 +969,10 @@ class SpeedPlanner:
         v = []
         for k in range(N):
             ak = abs(kap[k])
-            vk = vcap if ak < 1e-5 else min(vcap, math.sqrt(mu[k] / ak))
+            # 급커브 그립 (2026-11-30 Map 61 결승 직전 80° 급커브 두 개, 반지름 약 21 m): 계획은 그립 17.5 로 69 km/h 를 허용했지만
+            #  64 km/h 에서 진행 방향 오차가 −53° 까지 (언더스티어) → 곡률이 tight_k 넘는 지점은 그립을 tight_scale 배 (1 = 예전)
+            mu_k = mu[k] * c.tight_scale if (c.tight_scale < 1.0 and ak > c.tight_k) else mu[k]
+            vk = vcap if ak < 1e-5 else min(vcap, math.sqrt(mu_k / ak))
             if k < len(plan.blocked) and plan.blocked[k]:
                 vk = 0.0
             v.append(vk)

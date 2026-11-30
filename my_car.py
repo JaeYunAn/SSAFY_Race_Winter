@@ -203,6 +203,9 @@ class Config:
     #  → 근처만 1.0 으로: 10 −6.75, 31 −8.87, 61 −0.13초, 61 충돌 3 → 2, 벌점 19 → 11.5 (채택)
     grip_scale_near: Optional[float] = 1.0
     grip_scale_clear: Optional[float] = None  # 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때의 그립 배율 (None = grip_scale)
+    grip_scale_near_lo: Optional[float] = None  # 차 속도가 near_v_lo 이하일 때의 장애물 근처 그립 배율 (None = grip_scale_near 하나만)
+    near_v_lo: float = 25.0             # (m/s) 90 km/h
+    near_v_hi: float = 33.0             # (m/s) 119 km/h, 이 위로는 grip_scale_near
     clear_over: Optional[Dict[str, Any]] = None  # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔
     klim_base: bool = False             # True 면 조향 곡률 상한에 장애물 근처 그립 배율 대신 기본 그립 배율(grip_scale)을 씀
     klim_ff: float = 1.4                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔. 사이클 55 채택
@@ -1785,8 +1788,15 @@ class RaceBrain:
                     continue
                 k0 = max(0, int((d - c.grip_near_pre) / c.plan_ds))
                 k1 = min(N - 1, int((d + c.grip_near_post) / c.plan_ds) + 1)
+                # 속도에 따른 근처 그립 (2026-11-30): 근처 그립 1.15 는 61 (약 100 km/h 로 장애물 통과) 에서 −8초인데
+                #  31 (119~164 km/h 로 통과) 에서는 사고가 늘었음 → 차 속도가 near_v_lo 이하면 grip_scale_near_lo,
+                #  near_v_hi 이상이면 grip_scale_near, 사이는 섞음 (grip_scale_near_lo 가 None 이면 예전)
+                g_near = c.grip_scale_near
+                if c.grip_scale_near_lo is not None:
+                    w_v = clamp((fr.v - c.near_v_lo) / max(c.near_v_hi - c.near_v_lo, 1e-3), 0.0, 1.0)
+                    g_near = c.grip_scale_near_lo + (c.grip_scale_near - c.grip_scale_near_lo) * w_v
                 for k in range(k0, k1 + 1):
-                    gs[k] = c.grip_scale_near
+                    gs[k] = g_near
         self.gs0 = gs[0]
         mu = [self.a_lat * self.grip.get(self._s_ahead(k * c.plan_ds)) * self.factor * gs[k] for k in range(N)]
         vcap = c.max_speed_kmh / 3.6

@@ -173,6 +173,7 @@ class Config:
     ld_max: float = 32.0
     ld_hi: float = 0.0                  # >0 이면 ld_hi_v(m/s) 넘는 속도에서 1 m/s 당 이만큼(m) 목표점을 더 멀리 (고속 추종 과잉 줄이기). 0 이면 끔
     ld_hi_v: float = 30.0
+    straight_integ_cut: float = 0.8     # 직선 모드에서 조향 적분을 멈추는 비율 (0.8 = 예전, 작을수록 노면이 미는 힘을 더 보정)
     straight_mode: bool = True         # 직선 모드: 곧은 길에서는 먼 점(straight_look_t 초 앞)을 겨누고 천천히만 고침. 끄려면 False
     straight_look_t: float = 2.0
     straight_ld_max: float = 120.0
@@ -2147,7 +2148,9 @@ class RaceBrain:
         k_ref = self.kappa_des + conf * (self.kdes_lagged - self.kappa_des)
         if v > 4.0 and not sat:
             # 직선 모드에서는 적분도 거의 멈춤 (먼 점을 겨누는 느린 보정과 싸우지 않게)
-            self.integ += 1.2 * (1.0 - 0.8 * self.straight_w) * (k_ref - self.kappa_meas) / max(g, 1e-3) * dt
+            # (2026-12-01 Map 10 s≈1911~1965, 61 s≈540: 직선에서 노면이 한쪽으로 미는데 적분이 80% 멈춰 있어 진행 방향 오차가 커진 뒤에야 직선 모드가 꺼짐
+            #  → 계획이 차를 따라가고 속도 붕괴·벌점. 멈추는 비율을 straight_integ_cut 으로, 기본 0.8 = 예전)
+            self.integ += 1.2 * (1.0 - c.straight_integ_cut * self.straight_w) * (k_ref - self.kappa_meas) / max(g, 1e-3) * dt
         self.integ = clamp(self.integ * (1 - 0.3 * dt), -0.5, 0.5)
         steer = clamp(steer_ff + self.integ, -1.0, 1.0)
 

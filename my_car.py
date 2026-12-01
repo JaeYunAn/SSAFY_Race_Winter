@@ -99,7 +99,7 @@ class Config:
     obstacle_width: float = 2.0
     edge_margin: float = 0.5            # 차 중심이 도로 끝선 안쪽으로 남길 여유(m). 벌점 경계는 끝선 +1.25 m
     edge_soft: float = 0.5              # 평활화 통로를 도로 끝에서 이만큼 더 안쪽으로 (DP 가 끝 쪽 틈을 고른 지점은 예외). 0 이면 끔. 2026-11-30 사이클 61 채택
-    edge_soft_frac: float = 0.0         # >0 이면 edge_soft 대신 '도로 반폭 × 이 값' 을 끝 여유로 씀 (넓은 길은 넓게, 좁은 길은 좁게). 0 이면 끔
+    edge_soft_frac: float = 0.0909      # >0 이면 edge_soft 대신 '도로 반폭 × 이 값' 을 끝 여유로 씀 (넓은 길은 넓게, 좁은 길은 좁게). 0 이면 끔 2026-12-01 사이클 114 채택
     edge_soft_strict: bool = True       # True 면 edge_soft 의 'DP 가 끝 칸을 골랐으면 허용' 예외를 장애물 막힘이 있는 지점에만. 사이클 61 채택
     soft_return: float = 0.0            # >0 이면 차가 부드러운 끝 여유선 밖에 있을 때 통로를 차 위치에서 이 거리(m)에 걸쳐 여유선으로 되돌림. 0 이면 끔
     edge_pred: float = 0.0              # >0 이면 차가 도로 끝 쪽으로 움직일 때 '조향 지연·그립으로 더 밀릴 거리' × 이 값만큼 가까운 지점의 끝 여유를 늘림. 0 이면 끔
@@ -158,10 +158,16 @@ class Config:
     along_obs_meas: bool = False        # True 면 장애물·다른 차 옆 위치를 옮길 때는 측정한 남은 거리를 씀 (이어 붙인 값은 차 자신의 기준선에만)
     launch_max_t: float = 8.0
     ff_preview: float = 0.15            # 조향 곡률 미리보기 시간(초): 이만큼 앞의 계획 곡률을 피드포워드로 씀
-    frame_frac: float = 0.0             # 커브 안쪽으로는 이 비율 × 반지름까지만 계획 (좌표가 성립하는 범위). 0 이면 끔
+    frame_frac: float = 0.45            # 커브 안쪽으로는 이 비율 × 반지름까지만 계획 (좌표가 성립하는 범위). 0 이면 끔 2026-12-01 사이클 114 채택
+    brake_comb_scale: float = 0.85      # 후진 패스 마찰원(제동과 옆 그립을 함께 쓸 때)의 크기 배율. 1 이면 예전 (순수 코너링·직선 제동은 그대로) 2026-12-01 사이클 114 채택
+    plan_slope_u: float = 0.0           # >0 이면 계획선 옆 기울기를 이 값(m/s) / 차 속도 안으로 자름 (차 앞 plan_slope_k0 지점부터). 0 이면 끔
+    plan_slope_k0: int = 2
+    lat_u_max: float = 2.5              # >0 이면 계획선의 옆 속도(속도 × 옆 기울기)가 이 값(m/s)을 넘지 않게 속도 계획에 상한. 0 이면 끔 2026-12-01 사이클 114 채택
+    lat_u_vmin: float = 35.0            # 그 상한이 이 속도(m/s) 아래로는 내려가지 않음 (코너의 정상적인 옆 이동은 두고 고속 차선 변경만) 2026-12-01 사이클 114 채택
+    lat_u_skip: float = 12.5            # 그 상한을 차 앞 이 거리(m) 안에는 걸지 않음 (차 자세 몫은 빼고 계획 자체의 옆 이동만)
     tight_k: float = 0.03               # 이 곡률(1/m, 반지름 33 m) 넘는 급커브 지점은 속도 계획 그립을 tight_scale 배
     tight_scale: float = 1.0            # (1 = 예전)
-    kmeas_course: bool = False          # True 면 측정 곡률을 절대 진행 방향(moving_angle + 지나온 경유점 꺾임 누적)의 변화율로 계산
+    kmeas_course: bool = True           # True 면 측정 곡률을 절대 진행 방향(moving_angle + 지나온 경유점 꺾임 누적)의 변화율로 계산 2026-12-01 사이클 114 채택
     metric_kappa: bool = False          # True 면 계획 경로 곡률을 옆 위치의 기하 배율까지 넣어 계산 (커브 안쪽은 실제 반지름이 작음)
     ld_gain: float = 0.32               # 조향 목표점 거리 = ld_gain × 속도(m/s) + 5 m (6 ~ ld_max)
     ld_max: float = 32.0
@@ -177,6 +183,10 @@ class Config:
     gap_comp: bool = True               # 브레이크 뒤 구동 공백 보상 (제동 끝 무렵 목표를 학습값만큼 올림). 끄려면 False
     gap_max: float = 4.0                # 구동 공백 보상 학습값 최대 (m/s). 실측 평균 약 3.3
     brake_ellipse: bool = True          # 제동 방향 그립을 따로 학습해 속도 계획의 마찰원을 앞뒤로 긴 타원으로. 끄려면 False
+    bcap_plan_floor: bool = False       # True 면 속도 계획에 쓰는 제동 방향 그립만 옆 그립(a_lat) 아래로 안 내림 (학습값은 그대로). 장애물 없는 길 모드용
+    plan_psi_blend: float = 0.0         # >0 이면 계획 출발 방향을 차 진행 방향과 지난 계획 방향을 이 비율로 섞음 (위치는 차 그대로). 0 이면 끔
+    bcap_floor: bool = False            # True 면 제동 방향 그립(brake_cap)을 옆 그립(a_lat) 아래로 내리지 않음 (계획 감속은 페달 한계 a_brake 가 정함)
+    bcap_full_lb: bool = False          # True 면 풀브레이크 감속은 제동 방향 그립의 하한으로만 씀 (명령만큼 감속이 안 나올 때만 내림)
     brake_cap_margin: float = 1.03      # 계획에는 실제로 낸 최대 제동보다 이만큼만 더 씀 (조금씩 늘려 감)
     sysid_weave: bool = True            # 출발 직후 미세 위빙으로 조향 특성 파악 (메모리 있으면 생략)
     sysid_amp: float = 0.05
@@ -225,12 +235,17 @@ class Config:
     grip_scale_near_lo: Optional[float] = None  # 차 속도가 near_v_lo 이하일 때의 장애물 근처 그립 배율 (None = grip_scale_near 하나만)
     near_v_lo: float = 25.0             # (m/s) 90 km/h
     near_v_hi: float = 33.0             # (m/s) 119 km/h, 이 위로는 grip_scale_near
-    clear_over: Optional[Dict[str, Any]] = None  # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔
+    # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔.
+    #  2026-12-01 사이클 114 채택: 평활화 120·끝 여유 1.5 (도로 폭 비례 끔)·그립 1.4·자세 곡률 건너뛰기 12.5, 옆 속도 상한은 끔
+    clear_over: Optional[Dict[str, Any]] = field(default_factory=lambda: {
+        "lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 1.5, "grip_scale": 1.4, "kappa_skip": 12.5})
     klim_base: bool = False             # True 면 조향 곡률 상한에 장애물 근처 그립 배율 대신 기본 그립 배율(grip_scale)을 씀
     klim_ff: float = 1.4                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔. 사이클 55 채택
     esc_psi: float = 0.35               # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진). 사이클 55 채택
     esc_dist: float = 5.0               # 그 장애물이 이만큼(m) 넘게 떨어지고 머리가 돌아가면 후진 끝
     grip_near_pre: float = 40.0         # 장애물 앞 이 거리부터 (m)
+    near_pre_speed_only: bool = False   # True 면 grip_near_pre_t 로 늘린 구간은 속도 계획(mu)에만 쓰고 조향 곡률 상한(gs0)은 원래 구간으로
+    grip_near_pre_t: float = 0.0        # >0 이면 장애물 앞 근처 그립 구간을 '차 속도 × 이 시간(초)' 까지 늘림 (grip_near_pre 보다 짧게는 안 함). 0 이면 끔
     grip_near_post: float = 15.0        # 장애물 뒤 이 거리까지 (m)
     obs_brake_scale: float = 1.0        # 장애물 앞 obs_brake_pre m 부터의 계획 감속 배율 (1 = 예전). 작을수록 일찍·약하게 감속
     obs_brake_pre: float = 100.0
@@ -791,6 +806,18 @@ class PathPlanner:
         #  지난 계획 위의 점·방향에서 출발 (차를 그 선으로 끌어오는 것은 조향이 함). 멀수록 차의 실제 자세 쪽으로 섞음
         #  코너(차 앞 50 m 안 곡률 반경 250 m 미만)에서는 하지 않음: 조향 지연으로 바깥으로 밀릴 때 실제 자세에서 다시 계획해야
         #  속도 계획이 다시 붙는 데 필요한 곡률을 봄 (코너에서도 하면 조향 지연 가짜 차 basic 벌점 7 → 75)
+        # 계획 출발 방향 섞기 (2026-12-01 Map 31 s≈1925~1945): 조향 지연으로 차가 0.5초 넘게 더 돌면 계획이 차의 진행 방향에서 출발해
+        #  같은 쪽으로 옮겨 가고(12.5 m 앞 −4.8 → −6.6) 차는 다시 그 계획을 따라 끝선 밖으로 → 출발 위치는 차 그대로 두고
+        #  방향만 지난 계획 방향과 plan_psi_blend 비율로 섞어 그 되먹임을 줄임 (차가 지난 계획 2 m·15° 안일 때만)
+        if c.plan_psi_blend > 0.0 and self.prev_abs and fr.moving_forward and fr.v > 10.0:
+            pa_d0 = [p[0] for p in self.prev_abs]
+            pa_n0 = [p[1] for p in self.prev_abs]
+            pn_b = lerp_list(pa_d0, pa_n0, travel)
+            psi_prev = math.atan((lerp_list(pa_d0, pa_n0, travel + ds) - pn_b) / ds)
+            psi_car = clamp(fr.psi, -1.2, 1.2)
+            if abs(fr.n - pn_b) < 2.0 and abs(psi_car - psi_prev) < 15.0 * DEG:
+                psi_b = (1.0 - c.plan_psi_blend) * psi_car + c.plan_psi_blend * psi_prev
+                n_m1 = n0 - ds * math.tan(psi_b)
         self.anchor_w = 0.0
         near_straight = max(abs(x) for x in kr[:9]) < 0.004
         # 장애물이 멀면 시작점 고정 (2026-11-29 Map 31 s 680~740 벽 사고, 31 사고 96번 중 22번): 130 m 앞 장애물 하나 때문에 고정이 꺼져
@@ -993,6 +1020,19 @@ class PathPlanner:
                     terms_den += 1.0
                 x = terms_num / terms_den
                 ext[i] = clamp(x, lo_l[k], hi_l[k])
+        # 계획선 기울기 한계 (2026-12-01 Map 61 s≈5520~5548): 128 km/h 에서 계획 뒤쪽이 한 프레임에 −3.8 → −9.2 로 바뀌어 45 m 안에 7.8 m 옮기는 선
+        #  (12~25 m 기울기 0.15~0.2 = 옆 속도 약 6 m/s) → 조향 지연 0.5초인 차가 −22° 로 따라가다 끝선 밖 3 m (벌점). 속도 상한으로 막으면 급제동이 겹쳐 더 나쁨
+        #  → 평활화한 선을 plan_slope_k0 지점부터 앞으로 훑으며 옆 기울기를 plan_slope_u / 차 속도 안으로 자름 (통로가 더 빠른 이동을 요구하면 통로 우선).
+        #  차 앞 지점은 차 자세 몫이라 그대로. 속도 계획은 잘린 선의 곡률을 봄
+        if c.plan_slope_u > 0.0 and fr.v > 15.0:
+            smax = c.plan_slope_u / fr.v * ds
+            for k in range(max(1, c.plan_slope_k0), K + 1):
+                if blocked[k]:
+                    continue
+                i = k + 1
+                dn_ = ext[i] - ext[i - 1]
+                if abs(dn_) > smax:
+                    ext[i] = clamp(ext[i - 1] + (smax if dn_ > 0 else -smax), lo_l[k], hi_l[k])
         n = ext[1:]
         kappa = []
         for k in range(K + 1):
@@ -1066,15 +1106,26 @@ class SpeedPlanner:
             vk = vcap if ak < 1e-5 else min(vcap, math.sqrt(mu_k / ak))
             if k < len(plan.blocked) and plan.blocked[k]:
                 vk = 0.0
+            # 계획 옆 속도 상한 (2026-12-01 Map 31 s≈1880~1960, 가짜 독일 s≈550): 고속에서 옆으로 옮기는 계획을 조향 지연 0.5초인 차가 따라가면
+            #  진행 방향이 계획의 약 2배까지 넘쳐 끝선 밖 (176 km/h, 기울기 약 4° = 계획 옆 속도 3.3 m/s). 기준 설정이 안전하게 지나던 110~130 km/h 는
+            #  옆 속도 약 2.5 m/s → 계획선 자체의 옆 기울기로 v ≤ lat_u_max / |dn/ds| (차 앞 lat_u_skip m 는 차 자세 몫이라 뺌)
+            if c.lat_u_max > 0.0 and d_list[k] >= c.lat_u_skip and 1 <= k < len(plan.n) - 1:
+                slope = abs(plan.n[k + 1] - plan.n[k - 1]) / (2.0 * ds)
+                if slope > 1e-3:
+                    vk = min(vk, max(c.lat_u_vmin, c.lat_u_max / slope))
             v.append(vk)
         v_lim = list(v)
         # 후진 패스: 가장 늦은 브레이킹 지점 (베르스타펜) + 코너 안 브레이크는 마찰원(타원)만큼만
         #  타원: 옆으로 lat 를 쓰고 있으면 제동은 (앞뒤 한계) × √(1 − (lat/옆 한계)²) 까지
         for k in range(N - 2, -1, -1):
             lat = v[k + 1] ** 2 * abs(kap[k])
-            ry = lat / max(mu[k], 1e-3)
+            # 함께 쓰는 마찰원 (2026-12-01 Map 31 s≈1900~1960, 61 s≈5520~5548, 가짜 독일 s≈560): 차선을 바꾸며(옆 약 12) 세게 제동(약 12.7)하는 계획을
+            #  조향 지연 0.5초인 차가 못 따라가 끝선 밖. brake_comb_scale 로 '옆 + 제동' 마찰원만 작게 → 옆으로 움직이기 전에 곧게 제동
+            mu_c = mu[k] * c.brake_comb_scale
+            ry = lat / max(mu_c, 1e-3)
             # 실측 풀브레이크 감속도와, 옆 그립을 쓰고 남은 마찰원 + (게임이 인정한 만큼의) 저항 중 작은 값
             vb2 = v[k + 1] ** 2
+            #  (제동 축은 그대로 mu, 옆 축만 mu_c 인 타원: 곧은 곳 제동은 예전과 같고, 옆을 쓸수록 더 빨리 줄어듦)
             tire = mu[k] * ax_ratio * math.sqrt(1.0 - ry * ry) if ry < 1.0 else 0.0
             ab = min(a_brake, tire) + decel.B * vb2          # 브레이크 이득(부분 제동으로 실측)과 마찰원 중 작은 값
             if decel.n >= 20:                                  # 풀브레이크 실측이 쌓였으면 그 값도 상한으로
@@ -1902,6 +1953,7 @@ class RaceBrain:
             self.traffic_seen = True
         g_base = c.grip_scale_clear if (c.grip_scale_clear is not None and not self.traffic_seen) else c.grip_scale
         gs = [g_base] * N
+        gs_v = [g_base] * N                       # 속도 계획용 (near_pre_speed_only 일 때만 gs 와 다름)
         if c.grip_scale_near is not None:
             for d in [o[0] for o in fr.obstacles] + [o[0] for o in fr.opponents]:
                 if d + c.grip_near_post < 0.0:
@@ -1910,7 +1962,15 @@ class RaceBrain:
                     # 센서 범위 끝(약 130 m)의 장애물은 보였다 안 보였다 해서 구간이 켜졌다 꺼졌다 → 한계 속도가 흔들려
                     #  고속에서 브레이크가 튐 (2026-11-28 Map 31). 안정적으로 보이는 거리 안의 장애물만 씀 (기억은 쓰지 않음)
                     continue
-                k0 = max(0, int((d - c.grip_near_pre) / c.plan_ds))
+                # 속도에 비례한 근처 구간 (2026-12-01 Map 31 s≈1880~1960): 176 km/h 에서 40 m 는 0.8초라, 그 앞 차선 변경은 그립 1.3 배로 계획됨
+                #  → 장애물 쪽으로 차선을 바꾸며 넘침. grip_near_pre_t 면 차 속도 × 그 시간까지 근처 그립(보수적)으로 계획
+                pre = c.grip_near_pre
+                if c.grip_near_pre_t > 0.0:
+                    pre = max(pre, fr.v * c.grip_near_pre_t)
+                k0 = max(0, int((d - pre) / c.plan_ds))
+                # (2026-12-01) 늘린 구간을 조향 곡률 상한(gs0)에도 쓰면 조향 지연 차가 덜 꺾어 밀림 (견고성 독일 벌점 87)
+                #  → near_pre_speed_only 면 조향 쪽은 원래 구간(grip_near_pre) 만
+                k0_s = max(0, int((d - c.grip_near_pre) / c.plan_ds)) if c.near_pre_speed_only else k0
                 k1 = min(N - 1, int((d + c.grip_near_post) / c.plan_ds) + 1)
                 # 속도에 따른 근처 그립 (2026-11-30): 근처 그립 1.15 는 61 (약 100 km/h 로 장애물 통과) 에서 −8초인데
                 #  31 (119~164 km/h 로 통과) 에서는 사고가 늘었음 → 차 속도가 near_v_lo 이하면 grip_scale_near_lo,
@@ -1920,15 +1980,22 @@ class RaceBrain:
                     w_v = clamp((fr.v - c.near_v_lo) / max(c.near_v_hi - c.near_v_lo, 1e-3), 0.0, 1.0)
                     g_near = c.grip_scale_near_lo + (c.grip_scale_near - c.grip_scale_near_lo) * w_v
                 for k in range(k0, k1 + 1):
+                    gs_v[k] = g_near
+                for k in range(k0_s, k1 + 1):
                     gs[k] = g_near
         self.gs0 = gs[0]
-        mu = [self.a_lat * self.grip.get(self._s_ahead(k * c.plan_ds)) * self.factor * gs[k] for k in range(N)]
+        mu = [self.a_lat * self.grip.get(self._s_ahead(k * c.plan_ds)) * self.factor * gs_v[k] for k in range(N)]
         vcap = c.max_speed_kmh / 3.6
         # 제동 방향 그립 (타원 마찰원): 실측 제동+옆 가속 합이 약 13~14 로 옆 그립(약 11)보다 큼 (2026-11-25 Map 10).
         #  계획은 실제로 낸 최대 제동(brake_cap)보다 3%만 더 씀 → 낼 수 있으면 다음에 조금 더, 포화되면 그 값에 멈춤
         ax_ratio = 1.0
         if c.brake_ellipse and c.use_verstappen:
-            ax_plan = min(self.brake_cap * c.brake_cap_margin, self.a_brake)
+            bc_p = self.brake_cap
+            if c.bcap_plan_floor:
+                # (2026-12-01) 학습값에 하한을 걸면(bcap_floor) 장애물이 보인 뒤에도 높은 값이 남아 61 결승 직전 늦은 제동·출구 사고 (4번 중 3번)
+                #  → 계획에 쓰는 값에만 걸어, 장애물 없는 길 모드가 끝나면 바로 학습값으로
+                bc_p = max(bc_p, self.a_lat)
+            ax_plan = min(bc_p * c.brake_cap_margin, self.a_brake)
             ax_ratio = clamp(ax_plan / max(self.a_lat, 1.0), 1.0, 1.5)
         # 장애물 앞 부드러운 감속 (2026-11-28 Map 31): 속도 계획은 '가장 늦게·가장 세게' 제동이라 장애물 앞 감속이 회피 동작 한가운데의
         #  최대 제동으로 몰리고, 그때 꺾으면 미끄러져 사고. 장애물 앞 obs_brake_pre m ~ 뒤 grip_near_post m 는 계획 감속을
@@ -2408,7 +2475,11 @@ class RaceBrain:
                     eq = tire / math.sqrt(1.0 - r * r)
                     cmd_w = [x[3] for x in self.hist[max(0, n_h - 4 - lag_n):n_h - lag_n + 1]]
                     steady_w = max(cmd_w) - min(cmd_w) < 0.15
-                    if min(cmd) > 0.95 or (steady_w and tire < 0.85 * br_m * self.a_brake):
+                    # 풀브레이크 감속은 대개 페달 한계 (페달 한계는 a_brake 가 따로 계획 상한으로 씀) → bcap_full_lb 면 그립의 하한으로만 씀
+                    #  (2026-12-01: 절대 방향 측정 곡률이면 옆 가속이 덜 부풀어 Map 10 bcap 14.0 → 11.9~12.9, 2바퀴째 bcap 13.5 미만 주행이 평균 0.75초 느림)
+                    #  명령만큼 감속이 안 나오면(진짜 그립 한계) 예전처럼 내림
+                    full_b = min(cmd) > 0.95 and not self.cfg.bcap_full_lb
+                    if full_b or (steady_w and tire < 0.85 * br_m * self.a_brake):
                         self.brake_cap += 0.3 * (eq - self.brake_cap)
                     elif br_m > 0.3:
                         self.brake_cap = max(self.brake_cap, min(eq, self.brake_cap * 1.05))
@@ -2422,6 +2493,11 @@ class RaceBrain:
                         w = 0.3 * min(1.0, br_m)
                         self.a_brake += w * (meas - self.a_brake)
                 self.a_brake = min(self.a_brake, self.cfg.a_brake_max)
+                # 제동 방향 그립 하한 (2026-12-01 Map 10): 절대 방향 측정 곡률 계열 20번 중 2바퀴째 bcap 13.5 이상 9번 평균 80.05초,
+                #  미만 11번 80.83초. 풀브레이크 감속(대개 페달 한계)이 '명령만큼 안 나옴'으로 잡혀 bcap 이 11.9~12.9 로 내려감
+                #  (기존 측정 곡률은 옆 가속을 부풀려 우연히 14 에 머묾). 타이어 제동 그립은 옆 그립보다 작지 않음 → bcap_floor 면 a_lat 아래로 안 내림
+                if self.cfg.bcap_floor:
+                    self.brake_cap = max(self.brake_cap, self.a_lat)
             if max(brs) == 0 and min(ths) >= 0 and max(ths) - min(ths) < 0.1 and vm > 3:
                 self.drive_model.update(sum(ths) / len(ths), vm * vm, acc)
                 self.a_drive, self.drag = self.drive_model.a_drive, self.drive_model.drag
@@ -2462,6 +2538,8 @@ class RaceBrain:
             ratio = a_tot / max(self.a_lat, 1.0)
             if self.prev_brake > 0.1:                    # 제동 중 미끄러짐 → 제동 방향 그립도 깎음
                 self.brake_cap = max(0.8 * self.a_lat, self.brake_cap * 0.92)
+                if self.cfg.bcap_floor:
+                    self.brake_cap = max(self.brake_cap, self.a_lat)
             # 해밀턴: 먼저 '그 자리'만 깎음 (젖은 노면·범프 같은 국소 문제일 수 있음)
             local_before = self.grip.get(sk)
             self.grip.cut(sk, ratio * 0.97, 4, 2)

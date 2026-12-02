@@ -1,0 +1,1 @@
+{"clear_over": {"lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 2.0, "grip_scale": 1.5, "kappa_skip": 12.5, "smooth_omega": 1.8, "ff_preview": 0.35, "kappa_floor": 0.4, "gain_interp": true, "integ_sat_frac": 0.9, "steer_smith": 0.5, "smith_offset": 0.0}}

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 153,
+ "cycle": 155,
  "baseline": {
   "10": {
    "n": 3,
@@ -151,11 +151,6 @@
   "plan_stations 36",
   "kappa_floor 낮춤 + 좋은 라인 조합",
   "코너 안 조향 출렁임 원인",
-  "off use_schumacher",
-  "off use_alberto",
-  "off use_hamilton",
-  "off use_verstappen",
-  "off use_moon",
   "off use_vettel_manage (battle)",
   "off use_calm (battle)"
  ],
@@ -2045,7 +2040,12 @@
   "anchor_block_m 50 묶음",
   "ld_gain 0.45",
   "w_near 20 + obs_soft 1.5",
-  "toward_vcap 20 묶음"
+  "toward_vcap 20 묶음",
+  "off use_hamilton (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
+  "off use_alberto (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
+  "off use_schumacher (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
+  "off use_moon (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
+  "off use_verstappen (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)"
  ],
  "deferred": [
   "goal straight-line: 10·31 직선 흔들림 이미 작음, 61·161 분석 때 다시",

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 155,
+ "cycle": 156,
  "baseline": {
   "10": {
    "n": 3,
@@ -146,9 +146,6 @@
  "queue": [
   "grip_scale 1.6 (near 1.0)",
   "grip_scale 2.0 (near 1.0)",
-  "smooth_iters 200",
-  "w_slope 0.2",
-  "plan_stations 36",
   "kappa_floor 낮춤 + 좋은 라인 조합",
   "코너 안 조향 출렁임 원인",
   "off use_vettel_manage (battle)",
@@ -1992,6 +1989,17 @@
     75.33
    ],
    "verdict": "장애물 없는 길 그립 1.5: 3번 모두 S 구간 벌점 → 버림"
+  },
+  "c156_bcomb095": {
+   "10": [
+    71.48,
+    73.64
+   ],
+   "31": [
+    127.26,
+    131.16
+   ],
+   "verdict": "개발 평균 +0.83, 10 +2.07 → 불합격"
   }
  },
  "recheck": [
@@ -2045,7 +2053,10 @@
   "off use_alberto (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
   "off use_schumacher (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
   "off use_moon (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
-  "off use_verstappen (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)"
+  "off use_verstappen (2026-12-02 오프라인·견고성: 버림 또는 이득 없음)",
+  "w_slope 0.2 (선 재현 이득 없음)",
+  "plan_stations 36 (선 재현 느려짐)",
+  "smooth_iters 200 (과이완으로 대체)"
  ],
  "deferred": [
   "goal straight-line: 10·31 직선 흔들림 이미 작음, 61·161 분석 때 다시",

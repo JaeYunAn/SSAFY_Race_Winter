@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 152,
+ "cycle": 153,
  "baseline": {
   "10": {
    "n": 3,
@@ -192,7 +192,7 @@
   {
    "cycle": 152,
    "when": "2026-12-02 21:31",
-   "commit": "(이 커밋)",
+   "commit": "89d4eba",
    "what": "clear_over 에 smooth_omega 1.8, ff_preview 0.35, kappa_floor 0.4, gain_interp, integ_sat_frac 0.9",
    "result": "10 75.38 -> 70.49 (3번 깨끗), 31 같은 경로, 61 209.53 -> 209.81 (충돌 0.83 -> 0.5)"
   }
@@ -1989,6 +1989,14 @@
     209.95
    ],
    "verdict": "채택: 개발 평균 −2.65 (10 −4.88, 31 같은 경로), 61 +0.28 충돌 0.5"
+  },
+  "c153_cleargrip15": {
+   "10": [
+    75.29,
+    73.89,
+    75.33
+   ],
+   "verdict": "장애물 없는 길 그립 1.5: 3번 모두 S 구간 벌점 → 버림"
   }
  },
  "recheck": [

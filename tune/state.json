@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 162,
+ "cycle": 163,
  "baseline": {
   "10": {
    "n": 5,
@@ -2123,16 +2123,17 @@
  ],
  "user_rule_20261128": "연속 불채택으로 멈추지 않음. 1위 기록을 넘거나 사용자가 멈출 때(tune/STOP)까지 계속. push 안 함",
  "stopped": {
-  "when": "2026-12-01 14:05",
+  "when": "2026-12-02 23:50",
   "reason": "사용자 지시 (오늘은 그만, 내일 이어서)",
-  "at": "사이클 120 끝 (불합격)",
+  "at": "사이클 163 오프라인 (drift_w) 끝, 실제 주행 없음",
+  "baseline": "10 70.80 (5번, 흔들림 2.03), 31 129.62 (7번, 흔들림 3.87), 61 209.65 (6번, 충돌 0.667, 흔들림 6.26)",
   "next": [
-   "지금 기본값의 Map 10 사고 (8번 중 2번) 줄이기: straight_integ_cut (사이클 118, 0.3: 10 깨끗·61 사고 0) 을 속도 이득 있는 변경과 함께",
-   "장애물 근처 그립 1.15 (사이클 117·120: 31 −4, 61 −5) 의 늘어난 사고 원인을 로그로 찾아 고치기",
-   "s≈1284 Map 10 랩 경계 근처 n −6.5 충돌 (장애물 없는 길 모드 끝 여유 1.5 선) 원인",
-   "견고성 '독일 조향 지연 차' 의 무게, 판정 엄격도 (10 흔들림 0.385, 31·61 벌점 0) 사용자와 의논"
+   "판정 구조 4개 항목을 사용자와 정하기 (개발 맵 문턱 −2.95 로 한 맵만 듣는 변경은 −5.9초 필요 / 61 안전 변경 채택 불가 / 61 충돌 기준의 운 / 가짜 차 그립 1.4배)",
+   "흐름을 아는 틈 고르기 drift_w: 오프라인 ssafy 2랩 충돌 1·출발 엉터리 충돌 2 원인 보고 다듬기 → 31·61 진단",
+   "사이클 160 후보 (장애물 없는 길 steer_smith 0.5 + smith_offset 0 + grip 1.45): 판정이 바뀌면 채택 판단",
+   "61 남은 사고 자리: 결승 직전 출구 장애물 (급커브 좌표 튐), s≈477~586·5628~5720 고속 끝 벽 (노면 + 끝에 붙는 선)"
   ],
-  "tools": "tune/seq.ps1, tune/run_all_over.py, tune/robust.py, tune/one_robust_case.py, tune/kmeas_truth.py, tune/analyze_log.py, tune/loop_util.py judge"
+  "tools": "tune/seq.ps1, tune/run_all_over.py, tune/robust.py, tune/one_robust_case.py, tune/line_sim.py (--vpass), tune/analyze_log.py, tune/loop_util.py judge"
  },
  "restarted": {
   "when": "2026-11-30 08:10",

@@ -133,6 +133,9 @@ class Config:
     w_side: float = 0.0                 # 장애물을 지난 프레임 계획과 반대쪽으로 피하는 칸의 비용 (피할 방향 뒤집힘 방지). 0 이면 끔
     w_near: float = 6.0                # 장애물 근처 비용 (문호준 2단계 위험 비용)
     w_line: float = 0.0                # 장애물이 보일 때, 장애물 없는 최소 곡률 선에서 벗어나는 칸의 비용 (최소한의 움직임으로 피하기). 0 이면 끔
+    drift_w: float = 0.0                # >0 이면 차가 조향 지연 동안 흘러갈 거리가 장애물 가까운 쪽 경계를 넘을 때 반대쪽 틈 칸에 이 가중 × 넘는 양² 비용. 0 이면 끔
+    drift_tau: float = 0.5              # 그때 쓰는 조향 지연 (초)
+    drift_alat: float = 8.0             # 흐름을 멈추는 데 쓰는 옆 가속 (m/s²)
     w_toward: float = 20.0             # 장애물 옆을 장애물 쪽으로 움직이며 지나는 칸 이동의 비용 (필요 여유 = 옆 속도 × toward_tau). 0 이면 끔. 사이클 55 채택
     toward_tau: float = 0.25           # 그때 쓰는 조향 지연(초). 사이클 55 채택 (0.5 는 고속에서 칸 이동을 과장)
     toward_vcap: float = 1.0e9         # 그때 옆 속도 계산에 쓰는 차 속도 상한(m/s) (기본 끝없음)
@@ -793,10 +796,30 @@ class PathPlanner:
             for k in range(1, K + 1):
                 vk = ds / max(t_list[k] - t_list[k - 1], 1e-3) if k < len(t_list) else max(fr.v, 0.0)
                 ev[k] = min(c.edge_v_max, c.edge_v * max(0.0, vk - c.edge_v0))
+        # 흐름을 아는 틈 고르기 (2026-12-03 Map 61 출구 장애물·s≈1942, Map 31 느린 주행): 차가 진행 방향 오차로 한쪽으로 흐르는데
+        #  계획은 흐르는 쪽에 있는 장애물의 반대편 틈을 골라, 조향 지연 동안 장애물 쪽으로 더 흘러 닿거나 바로 앞에서 급히 비킴.
+        #  옆 속도 u = v·sin(psi) 로 지점 k 시각 t 까지 흐를 수 있는 거리 = |u|·min(t, τ) + (t > τ 이면 그 뒤 옆 가속 a 로 멈출 때까지)
+        #  → 흐르는 쪽 장애물의 가까운 경계를 넘으면 그 장애물 반대편 틈 칸에 drift_w × 넘는 양² (흐르는 쪽 틈이 막혀 있으면 BIG 이 이김)
+        drift_u = 0.0
+        if c.drift_w > 0.0 and fr.moving_forward and fr.v > 5.0:
+            drift_u = fr.v * math.sin(clamp(fr.psi, -1.0, 1.0))
         # 지점별 비용
         node = [[0.0] * M for _ in range(K + 1)]
         for k in range(1, K + 1):
             pd = prev_dp[k]
+            dext = 0.0
+            if abs(drift_u) > 0.5 and blocks[k]:
+                tk = t_list[k] if k < len(t_list) else d_list[k] / max(fr.v, 1.0)
+                au = abs(drift_u)
+                dext = au * min(tk, c.drift_tau)
+                if tk > c.drift_tau:
+                    tr = tk - c.drift_tau
+                    tr_stop = au / c.drift_alat
+                    if tr < tr_stop:
+                        dext += au * tr - 0.5 * c.drift_alat * tr * tr
+                    else:
+                        dext += au * au / (2.0 * c.drift_alat)
+                dext = max(dext, 0.0)
             for j, nj in enumerate(lanes):
                 cost = c.w_cons * (nj - prev_n[k]) ** 2
                 if pd is not None:
@@ -821,6 +844,15 @@ class PathPlanner:
                                 cost += c.w_side
                             elif prev_n[k] < lo and nj > hi:
                                 cost += c.w_side
+                        if dext > 0.0:
+                            if drift_u > 0.0 and lo > fr.n and nj < lo:
+                                over = fr.n + dext - lo
+                                if over > 0.0:
+                                    cost += c.drift_w * over * over
+                            elif drift_u < 0.0 and hi < fr.n and nj > hi:
+                                over = hi - (fr.n - dext)
+                                if over > 0.0:
+                                    cost += c.drift_w * over * over
                 node[k][j] = cost
 
         # 2차 DP (곡률 = 도로 곡률 + n'')

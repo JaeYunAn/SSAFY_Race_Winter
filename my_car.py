@@ -173,12 +173,14 @@ class Config:
     ld_max: float = 32.0
     ld_hi: float = 0.0                  # >0 이면 ld_hi_v(m/s) 넘는 속도에서 1 m/s 당 이만큼(m) 목표점을 더 멀리 (고속 추종 과잉 줄이기). 0 이면 끔
     ld_hi_v: float = 30.0
-    straight_integ_cut: float = 0.8     # 직선 모드에서 조향 적분을 멈추는 비율 (0.8 = 예전, 작을수록 노면이 미는 힘을 더 보정)
+    straight_psi_on: float = 3.0        # 직선 모드를 켜는 진행 방향 오차(도) (예전 4.5) 2026-12-02 사이클 131 채택
+    straight_psi_off: float = 4.0       # 켜진 뒤 끄는 진행 방향 오차(도) (예전 6.0) 2026-12-02 사이클 131 채택
+    straight_integ_cut: float = 0.3     # 직선 모드에서 조향 적분을 멈추는 비율 (0.8 = 예전, 작을수록 노면이 미는 힘을 더 보정) 2026-12-02 사이클 131 채택
     straight_mode: bool = True         # 직선 모드: 곧은 길에서는 먼 점(straight_look_t 초 앞)을 겨누고 천천히만 고침. 끄려면 False
     straight_look_t: float = 2.0
     straight_ld_max: float = 120.0
-    steer_smith: float = 0.30           # 조향 지연 보상 창 최대(초): 이 시간 안에 보낸 목표 곡률은 '아직 안 돈 몫'으로 예측에 더함. 0 이면 끔
-    smith_offset: float = 0.2           # 창 길이 = 학습한 조향 지연 − smith_offset (측정 지연 몫)
+    steer_smith: float = 0.4            # 조향 지연 보상 창 최대(초): 이 시간 안에 보낸 목표 곡률은 '아직 안 돈 몫'으로 예측에 더함. 0 이면 끔 2026-12-02 사이클 131 채택
+    smith_offset: float = 0.1           # 창 길이 = 학습한 조향 지연 − smith_offset (측정 지연 몫) 2026-12-02 사이클 131 채택
     lag_max_cand: float = 0.5           # 학습하는 조향 지연 후보의 최댓값(초). 0.5 넘으면 그 값을 후보에 더함 (기본 = 예전 후보)
     speed_lag: float = 0.25             # 스로틀·브레이크가 실제로 듣기까지 걸리는 시간(초). 2026-11-25 Map 10 실측 0.22~0.33
     gap_comp: bool = True               # 브레이크 뒤 구동 공백 보상 (제동 끝 무렵 목표를 학습값만큼 올림). 끄려면 False
@@ -233,13 +235,16 @@ class Config:
     #  → 근처만 1.0 으로: 10 −6.75, 31 −8.87, 61 −0.13초, 61 충돌 3 → 2, 벌점 19 → 11.5 (채택)
     grip_scale_near: Optional[float] = 1.0
     grip_scale_clear: Optional[float] = None  # 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때의 그립 배율 (None = grip_scale)
+    grip_scale_near_wide: Optional[float] = None  # 계획선이 장애물 옆을 near_wide_clear m 넘게 떨어져 지나면 쓰는 근처 그립 (None = grip_scale_near 하나만)
+    near_wide_clear: float = 4.5
     grip_scale_near_lo: Optional[float] = None  # 차 속도가 near_v_lo 이하일 때의 장애물 근처 그립 배율 (None = grip_scale_near 하나만)
     near_v_lo: float = 25.0             # (m/s) 90 km/h
     near_v_hi: float = 33.0             # (m/s) 119 km/h, 이 위로는 grip_scale_near
     # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔.
     #  2026-12-01 사이클 114 채택: 평활화 120·끝 여유 1.5 (도로 폭 비례 끔)·그립 1.4·자세 곡률 건너뛰기 12.5, 옆 속도 상한은 끔
+    #  2026-12-02 사이클 131 채택: 끝 여유 1.5 → 2.0 (Map 10 결승선 왼쪽의 센서에 안 보이는 구조물에 −6.2 이하에서 2번 충돌)
     clear_over: Optional[Dict[str, Any]] = field(default_factory=lambda: {
-        "lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 1.5, "grip_scale": 1.4, "kappa_skip": 12.5})
+        "lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 2.0, "grip_scale": 1.4, "kappa_skip": 12.5})
     klim_base: bool = False             # True 면 조향 곡률 상한에 장애물 근처 그립 배율 대신 기본 그립 배율(grip_scale)을 씀
     klim_ff: float = 1.4                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔. 사이클 55 채택
     esc_psi: float = 0.35               # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진). 사이클 55 채택
@@ -1956,7 +1961,8 @@ class RaceBrain:
         gs = [g_base] * N
         gs_v = [g_base] * N                       # 속도 계획용 (near_pre_speed_only 일 때만 gs 와 다름)
         if c.grip_scale_near is not None:
-            for d in [o[0] for o in fr.obstacles] + [o[0] for o in fr.opponents]:
+            near_items = [(o[0], o[1], True) for o in fr.obstacles] + [(o[0], o[1], False) for o in fr.opponents]
+            for d, m_o, is_obs in near_items:
                 if d + c.grip_near_post < 0.0:
                     continue
                 if d > c.grip_near_range:
@@ -1980,6 +1986,18 @@ class RaceBrain:
                 if c.grip_scale_near_lo is not None:
                     w_v = clamp((fr.v - c.near_v_lo) / max(c.near_v_hi - c.near_v_lo, 1e-3), 0.0, 1.0)
                     g_near = c.grip_scale_near_lo + (c.grip_scale_near - c.grip_scale_near_lo) * w_v
+                # 넉넉히 비켜 가는 장애물 (2026-12-02): 근처 그립 1.15 는 31·61 을 4~5초 줄였지만 사고가 장애물이 좁게 붙거나 커브와 겹치는 자리
+                #  (61 s≈1948·5520·5623·5720·5817) 에서 늘어남 → 계획선이 그 장애물 옆 위치에서 near_wide_clear m 넘게 떨어져 지나면
+                #  grip_scale_near_wide, 아니면 grip_scale_near. 겹치는 구간은 작은 값 (그 순간 보이는 장애물과 지금 계획선만 씀)
+                if c.grip_scale_near_wide is not None and is_obs:
+                    clear_m = abs(lerp_list(plan.d, plan.n, clamp(d, 0.0, plan.d[-1])) - m_o)
+                    if clear_m > c.near_wide_clear:
+                        g_near = c.grip_scale_near_wide
+                    for k in range(k0, k1 + 1):
+                        gs_v[k] = g_near if gs_v[k] == g_base else min(gs_v[k], g_near)
+                    for k in range(k0_s, k1 + 1):
+                        gs[k] = g_near if gs[k] == g_base else min(gs[k], g_near)
+                    continue
                 for k in range(k0, k1 + 1):
                     gs_v[k] = g_near
                 for k in range(k0_s, k1 + 1):
@@ -2099,7 +2117,9 @@ class RaceBrain:
                         break
                 e_n = fr.n - plan.n[0]
                 e_psi = fr.psi - math.atan((plan.n[1] - plan.n[0]) / max(plan.d[1] - plan.d[0], 1e-3))
-                psi_lim = (6.0 if self.straight_on else 4.5) * DEG
+                # (2026-12-02 Map 61 s≈5424) 직선 모드에서 목표점이 18.7 → 40 m 로 늘어 보정이 약해진 사이 적분이 쌓이고, 6° 넘어 꺼지면
+                #  짧아진 목표점과 겹쳐 지나치게 꺾어 고속 좌우 진동 → 문턱을 Config 로 (기본 = 예전)
+                psi_lim = (c.straight_psi_off if self.straight_on else c.straight_psi_on) * DEG
                 on = L_free > 60.0 and abs(e_n) < 1.0 and abs(e_psi) < psi_lim
                 if on:
                     Ld_t = max(Ld_n, min(c.straight_look_t * v, c.straight_ld_max, 0.9 * L_free))

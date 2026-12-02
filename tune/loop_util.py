@@ -29,9 +29,17 @@ def trials(label):
     return out
 
 
+def sim_failed(r):
+    """시뮬레이터 쪽 실패 (봇이 한 번도 달리지 못함: 실행 실패 또는 주행 로그 없음). 차의 완주 실패가 아니라 빠진 측정으로 봄
+    (2026-12-02: 이런 기록을 '완주 실패' 로 세고 사고 평균의 분모에도 넣던 것을 고침. 3번 연속이면 멈추는 규칙은 따로 있음)"""
+    return r.get("error") == "sim_fail" or (not r.get("finished") and not r.get("log"))
+
+
 def agg(rs):
     by = {}
     for r in rs:
+        if sim_failed(r):
+            continue
         key = r["map"] + ("b" if r.get("battle") else "")
         by.setdefault(key, []).append(r)
     res = {}

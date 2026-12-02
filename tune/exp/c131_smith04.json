@@ -1,0 +1,1 @@
+{"straight_integ_cut": 0.3, "straight_psi_on": 3.0, "straight_psi_off": 4.0, "smith_offset": 0.1, "steer_smith": 0.4, "clear_over": {"lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 2.0, "grip_scale": 1.4, "kappa_skip": 12.5}}

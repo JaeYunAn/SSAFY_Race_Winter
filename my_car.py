@@ -107,6 +107,8 @@ class Config:
     edge_pred_alat: float = 12.0        # 그때 쓰는 옆 가속(m/s²)
     edge_pred_max: float = 3.0          # 늘리는 여유의 상한(m)
     gap_center: float = 0.0             # >0 이면 장애물 막힘이 있는 지점의 평활화 통로를 그 틈 가운데 쪽으로 이 비율만큼 좁힘 (0.5 = 가운데 절반). 0 이면 끔
+    gap_center_tight_k: float = 0.0     # >0 이면 gap_center 를 '그 지점과 바로 앞 gap_center_back m 안의 도로 곡률 최대가 이 값을 넘는' 막힘 지점에만 씀 (급커브 직후 장애물). 0 이면 모든 막힘 지점
+    gap_center_back: float = 25.0
     edge_gap_min: float = 0.0           # >0 이면 장애물 막힘이 있는 지점이라도 끝 여유를 둔 뒤 틈이 이만큼(m) 남으면 끝 여유를 지킴. 0 이면 끔
     edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
     edge_v0: float = 30.0
@@ -137,6 +139,7 @@ class Config:
     lat_buffer: float = 0.8             # 0.1초 제어라 추종 오차를 감안해 옆 여유를 넉넉히
     long_buffer: float = 2.0
     smooth_omega: float = 1.0           # 최소 곡률 평활화의 과이완 계수 (1.0 = 예전 가우스-자이델, 1.5~1.9 면 같은 반복 수로 훨씬 더 수렴)
+    smooth_jerk_w: float = 0.0          # >0 이면 평활화 목적에 곡률 변화² (이웃 지점 곡률 차이²) 비용을 이 가중으로 더함 (조향 지연 차가 따라가기 쉬운 선). 0 이면 끔
     smooth_slope_w: float = 0.0         # >0 이면 평활화 목적에 고속 지점의 옆 기울기² 비용을 더함: 가중 = 이 값 × (계획 속도 − smooth_slope_v0)² / 100. 0 이면 끔
     smooth_slope_v0: float = 30.0       # 옆 기울기 비용을 쓰기 시작하는 계획 속도 (m/s)
     smooth_iters: int = 60              # 2026-11-30 사이클 61 채택 30 → 60 (레이싱 라인 수렴, 계산 시간 주기 안)
@@ -150,6 +153,8 @@ class Config:
     a_brake_max: float = 18.0
     a_drive_init: float = 6.0
     drag_init: float = 0.001
+    steer_lock_frac: float = 0.0        # >0 이면 속도 계획에 조향 한계: v ≤ (이 값 × 학습한 회전형 조향 상수 c_yaw) / 경로 곡률. 0 이면 끔
+    integ_sat_frac: float = 0.0         # >0 이면 측정 옆 가속(|실제 곡률|·v²) 이 계획 그립(a_lat × 구간 그립 × 그립 배율) 의 이 비율을 넘는 동안 조향 적분을 멈춤. 0 이면 끔
     gain_interp: bool = False           # True 면 조향 반응을 20 km/h 칸 가운데 사이에서 선형 보간 (False = 예전: 칸 값 그대로, 칸 경계에서 계단)
     steer_gain_init: float = 0.2        # 조향 1당 곡률(1/m). 바퀴 최대 각 약 40~45° 기준 추정
     steer_lag_match: float = 0.15       # 조향→측정 곡률 지연 추정(초)
@@ -653,6 +658,7 @@ class PathPlanner:
         self.cfg = cfg
         self.prev_abs: List[Tuple[float, float]] = []   # (누적거리, n) 지난 계획
         self.prev_dp_abs: List[Tuple[float, float]] = []   # (누적거리, n) 지난번 격자 DP 가 고른 칸
+        self.kr_hist: List[Tuple[float, float]] = []       # (누적거리, |기준선 곡률|) 방금 지나온 도로 모양 (gap_center_tight_k 용, 최근 gap_center_back m)
         self.anchor_w = 0.0                                  # 계획 시작점을 지난 계획 쪽으로 옮긴 비율 (로그용)
         self.free_abs: List[Tuple[float, float]] = []      # (누적거리, n) 장애물 없는 최소 곡률 선 (w_line 용, 매 프레임 다시 다듬음)
         M = cfg.lanes
@@ -726,6 +732,10 @@ class PathPlanner:
         d_list = [k * ds for k in range(K + 1)]
         kr = [geo.curvature(max(0.0, d - ds / 2), d + ds / 2) for d in d_list]
         blocks = self._blocks(fr, d_list, t_list)
+        if c.gap_center_tight_k > 0.0:
+            self.kr_hist.append((travel, abs(fr.kr0)))
+            while self.kr_hist and (self.kr_hist[0][0] < travel - c.gap_center_back - 1.0 or self.kr_hist[0][0] > travel + 1.0):
+                self.kr_hist.pop(0)
         # 끝 쪽으로 가는 차의 밀림 여유 (2026-11-30 Map 31 s≈1900~1960, Map 10 s≈1901): 150~180 km/h 로 끝선(−6.5) 쪽 계획을 따라가며
         #  진행 방향 −6 ~ −10° 로 다가가 계획보다 3 m 더 밀려 벌점선 밖 (조향을 되돌려도 지연 0.5초 동안 40 m/s 로 옆으로 흐름).
         #  옆 속도 u = v·sin(psi) 로 끝 쪽에 다가가면, 멈추는 데 드는 옆 거리 |u|·지연 + u²/(2·옆 가속) 만큼
@@ -997,7 +1007,20 @@ class PathPlanner:
                     hi = min(hi, Bp)
                 elif ep_side < 0 and -Bp <= hi - 0.3:
                     lo = max(lo, -Bp)
-            if k > 0 and c.gap_center > 0.0 and blocks[k] and hi > lo:
+            gc_ok = True
+            if c.gap_center_tight_k > 0.0:
+                # 급커브 직후 장애물만 (2026-12-02 Map 61 결승 직전 출구 장애물, 사이클 144·146 61 8번 중 7번 충돌): 급커브 출구에서는
+                #  조향 지연 0.5초 때문에 진행 방향 오차가 +20 ~ +36° 남아 계획보다 1~3 m 장애물 쪽으로 들어감. 넓은 곡선(31 코너 0.025) 뒤 장애물은 그대로
+                nb_ = int(c.gap_center_back / max(ds, 1e-3))
+                kmax_ = max(abs(kr[j_]) for j_ in range(max(0, k - nb_), k + 1))
+                if k - nb_ < 0:
+                    # 창이 차 위치에서 잘리면 방금 지나온 도로 곡률도 봄 (사이클 147: 급커브를 지나 출구 장애물이 가까워지면 창이 잘려 꺼졌음)
+                    s_k = travel + d_list[k]
+                    for sa_, ka_ in self.kr_hist:
+                        if sa_ >= s_k - c.gap_center_back and ka_ > kmax_:
+                            kmax_ = ka_
+                gc_ok = kmax_ > c.gap_center_tight_k
+            if k > 0 and c.gap_center > 0.0 and gc_ok and blocks[k] and hi > lo:
                 # 장애물 틈 가운데로 (2026-12-02 Map 61 s≈5622 등): 최소 곡률 평활화가 선을 막힘 경계(장애물 바로 옆) 에 붙이고 차는 추종 오차로
                 #  1~2 m 더 들어가 닿음 → 막힘이 있는 지점의 통로를 틈 가운데 쪽으로 gap_center 비율만큼 좁힘 (넓은 틈일수록 장애물에서 멀리, 좁은 틈은 거의 그대로)
                 mid_g = 0.5 * (lo + hi)
@@ -1047,6 +1070,16 @@ class PathPlanner:
                     a3 = kk[k + 1] + ext[i + 2] - 2 * ext[i + 1]
                     terms_num += -a3
                     terms_den += 1.0
+                if c.smooth_jerk_w > 0.0:
+                    # 곡률 변화 비용 (2026-12-02 Map 31 s≈960~1010, Map 10 구간 11): 선의 곡률이 몇 지점 사이에 크게 바뀌면 (S자 옆 이동·코너 진입)
+                    #  조향 지연 0.5초인 차는 그만큼 늦게 따라가 넘침 (진행 방향 +20° 넘침 → 장애물 바로 앞에서 급히 비킴).
+                    #  d_j = c_{j+1} − c_j (c_j = 지점 j 의 곡률 × ds²) 의 제곱합을 더함 → 곡률이 천천히 바뀌는 선
+                    wj_ = c.smooth_jerk_w
+                    for j_, a_ in ((k - 2, 1.0), (k - 1, -3.0), (k, 3.0), (k + 1, -1.0)):
+                        if 0 <= j_ <= K - 2:
+                            d_ = (kk[j_ + 1] - kk[j_]) + ext[j_ + 3] - 3.0 * ext[j_ + 2] + 3.0 * ext[j_ + 1] - ext[j_]
+                            terms_num += -wj_ * a_ * (d_ - a_ * ext[i])
+                            terms_den += wj_ * a_ * a_
                 if wsl[k] > 0.0:
                     terms_num += wsl[k] * ext[i - 1]
                     terms_den += wsl[k]
@@ -1108,7 +1141,8 @@ class SpeedPlanner:
 
     def build(self, plan: Plan, geo: RoadGeometry, v0: float, mu: List[float],
               a_brake: float, decel: "DecelModel", a_drive: float, drag: float, vcap: float,
-              ax_ratio: float = 1.0, bscale: Optional[List[float]] = None, kskip: float = 0.0) -> Profile:
+              ax_ratio: float = 1.0, bscale: Optional[List[float]] = None, kskip: float = 0.0,
+              yaw_lock: float = 0.0) -> Profile:
         """ax_ratio: 제동 방향 그립 / 옆 그립 (1 = 원 모양 마찰원, 1보다 크면 앞뒤로 긴 타원).
         bscale: 지점별 계획 감속 배율 (장애물 앞에서 일찍·약하게 감속). None 이면 모두 1."""
         c = self.cfg
@@ -1143,6 +1177,11 @@ class SpeedPlanner:
             #  64 km/h 에서 진행 방향 오차가 −53° 까지 (언더스티어) → 곡률이 tight_k 넘는 지점은 그립을 tight_scale 배 (1 = 예전)
             mu_k = mu[k] * c.tight_scale if (c.tight_scale < 1.0 and ak > c.tight_k) else mu[k]
             vk = vcap if ak < 1e-5 else min(vcap, math.sqrt(mu_k / ak))
+            if yaw_lock > 0.0 and ak > 1e-5:
+                # 조향 한계 (2026-12-02 Map 61 s≈1942·s≈5800 급커브 직후 장애물): 안쪽 선의 실제 곡률 (0.09~0.15) 이 조향을 끝까지 꺾어 낼 수 있는
+                #  곡률 (실측 40 km/h 약 0.10, 55 km/h 약 0.075 = 최대 회전 속도 약 1.1 rad/s) 을 넘어 차가 바깥으로 흘러 진행 방향 +27 ~ +40° 로 출구 장애물 쪽.
+                #  그립 한계는 그 속도를 허용했음 → 최대 회전 속도 / 곡률 로 속도 제한 (저속 급커브에서만 걸리고, 고속에서는 그립 한계가 먼저)
+                vk = min(vk, yaw_lock / ak)
             if k < len(plan.blocked) and plan.blocked[k]:
                 vk = 0.0
             # 계획 옆 속도 상한 (2026-12-01 Map 31 s≈1880~1960, 가짜 독일 s≈550): 고속에서 옆으로 옮기는 계획을 조향 지연 0.5초인 차가 따라가면
@@ -2089,8 +2128,9 @@ class RaceBrain:
         if (c.kappa_skip > 0.0 and fr.moving_forward and abs(fr.psi) < c.kappa_skip_psi * DEG and fr.v > 15.0
                 and self.t - self.last_recover_t > 1.5 and not fr.collided):
             kskip = c.kappa_skip
+        yaw_lock = c.steer_lock_frac * self.steer_gain.c_yaw if c.steer_lock_frac > 0.0 else 0.0
         prof = self.speed_planner.build(plan, geo, fr.v, mu, self.a_brake, self.decel, self.a_drive, self.drag, vcap,
-                                        ax_ratio, bsc, kskip)
+                                        ax_ratio, bsc, kskip, yaw_lock)
         self.t_list = prof.t[: c.plan_stations + 1]
         self.last_plan, self.last_prof, self.last_geo, self.last_mu = plan, prof, geo, mu
 
@@ -2222,7 +2262,14 @@ class RaceBrain:
         #  빨리 채움 (늦춘 목표만 쓰면 가짜 차 basic 에서 코너 진입이 늦어 52.5 → 58.2초, 벌점). 배운 양(조향² 합 0.3)에 따라 섞음
         conf = clamp(self.steer_gain.Sxx / 0.3, 0.0, 1.0)
         k_ref = self.kappa_des + conf * (self.kdes_lagged - self.kappa_des)
-        if v > 4.0 and not sat:
+        # 타이어 포화 중 적분 멈춤 (2026-12-02 Map 10 1랩 s≈560~610): 140 km/h 코너 출구에서 실제 곡률 +0.013 (옆 가속 약 19.7 m/s² = 계획 그립 한계)
+        #  로 차가 계속 돌고 있는데 목표는 이미 반대(−0.01) → 그 차이를 '조향 반응 오차' 로 1.2초 동안 적분해 −0.2 가 쌓임.
+        #  다음 방향 전환 때 그 적분이 반대로 밀어 진행 방향 +11 → −26° 넘침 → 도로 밖. 포화 중의 곡률 차이는 이득 오차가 아니므로 적분하지 않음
+        integ_hold = False
+        if c.integ_sat_frac > 0.0:
+            a_cap = self.a_lat * self.grip.get(self.s_key) * gs_k
+            integ_hold = abs(self.kappa_meas) * v * v > c.integ_sat_frac * a_cap
+        if v > 4.0 and not sat and not integ_hold:
             # 직선 모드에서는 적분도 거의 멈춤 (먼 점을 겨누는 느린 보정과 싸우지 않게)
             # (2026-12-01 Map 10 s≈1911~1965, 61 s≈540: 직선에서 노면이 한쪽으로 미는데 적분이 80% 멈춰 있어 진행 방향 오차가 커진 뒤에야 직선 모드가 꺼짐
             #  → 계획이 차를 따라가고 속도 붕괴·벌점. 멈추는 비율을 straight_integ_cut 으로, 기본 0.8 = 예전)

@@ -136,6 +136,9 @@ class Config:
     toward_vcap: float = 1.0e9         # 그때 옆 속도 계산에 쓰는 차 속도 상한(m/s) (기본 끝없음)
     lat_buffer: float = 0.8             # 0.1초 제어라 추종 오차를 감안해 옆 여유를 넉넉히
     long_buffer: float = 2.0
+    smooth_omega: float = 1.0           # 최소 곡률 평활화의 과이완 계수 (1.0 = 예전 가우스-자이델, 1.5~1.9 면 같은 반복 수로 훨씬 더 수렴)
+    smooth_slope_w: float = 0.0         # >0 이면 평활화 목적에 고속 지점의 옆 기울기² 비용을 더함: 가중 = 이 값 × (계획 속도 − smooth_slope_v0)² / 100. 0 이면 끔
+    smooth_slope_v0: float = 30.0       # 옆 기울기 비용을 쓰기 시작하는 계획 속도 (m/s)
     smooth_iters: int = 60              # 2026-11-30 사이클 61 채택 30 → 60 (레이싱 라인 수렴, 계산 시간 주기 안)
 
     # 초기 추정값 (일부러 보수적으로, 달리면서 실측으로 바뀜)
@@ -147,6 +150,7 @@ class Config:
     a_brake_max: float = 18.0
     a_drive_init: float = 6.0
     drag_init: float = 0.001
+    gain_interp: bool = False           # True 면 조향 반응을 20 km/h 칸 가운데 사이에서 선형 보간 (False = 예전: 칸 값 그대로, 칸 경계에서 계단)
     steer_gain_init: float = 0.2        # 조향 1당 곡률(1/m). 바퀴 최대 각 약 40~45° 기준 추정
     steer_lag_match: float = 0.15       # 조향→측정 곡률 지연 추정(초)
     a_cmd_smooth: float = 0.5           # 가감속 명령 거르기 (1=안 거름)
@@ -1013,6 +1017,16 @@ class PathPlanner:
         # 최소 곡률 평활화 (Σ(κ_road + n'')² 를 통로 안에서 최소화, 가우스-자이델)
         ext = [n_m1] + n            # ext[i] = n_{i-1}
         kk = [kr[k] * ds * ds for k in range(K + 1)]
+        # 고속 옆 기울기 비용 (2026-12-02 Map 10 s≈340~470, 과이완으로 수렴한 선): 순수 최소 곡률 선은 155 km/h 에서 다음 코너 준비로
+        #  40 m 안에 도로 폭을 가로지르고(−6.9 → +5.5), 조향 지연 0.5초인 차가 따라가다 넘쳐 반대쪽 도로 밖까지 나감.
+        #  또 차 자세가 틀어지면 '지금 방향 그대로 곧게' 가 가장 싸서 선이 차를 되돌리지 않음
+        #  → 계획 속도가 smooth_slope_v0 를 넘는 지점은 (n_k − n_{k−1})² 에 (속도 초과분)² 비례 가중을 더함 (느린 코너 정점 쪽은 그대로)
+        wsl = [0.0] * (K + 2)
+        if c.smooth_slope_w > 0.0:
+            for k in range(1, K + 1):
+                vk = ds / max(t_list[k] - t_list[k - 1], 1e-3) if k < len(t_list) else max(fr.v, 0.0)
+                dv_ = max(0.0, vk - c.smooth_slope_v0)
+                wsl[k] = c.smooth_slope_w * dv_ * dv_ / 100.0
         for _ in range(c.smooth_iters):
             for k in range(1, K + 1):
                 if blocked[k]:
@@ -1033,7 +1047,17 @@ class PathPlanner:
                     a3 = kk[k + 1] + ext[i + 2] - 2 * ext[i + 1]
                     terms_num += -a3
                     terms_den += 1.0
+                if wsl[k] > 0.0:
+                    terms_num += wsl[k] * ext[i - 1]
+                    terms_den += wsl[k]
+                if k < K and wsl[k + 1] > 0.0:
+                    terms_num += wsl[k + 1] * ext[i + 1]
+                    terms_den += wsl[k + 1]
                 x = terms_num / terms_den
+                if c.smooth_omega != 1.0:
+                    # 과이완 (2026-12-02 Map 10): 이 문제(4차 미분 꼴) 는 가우스-자이델 수렴이 아주 느려 120번에도 격자 DP 초기값 근처에 머묾
+                    #  (코너 경로 곡률/도로 곡률 0.83). 통로 상하한으로 자르는 사영 과이완(PSOR) 이라 해는 같고 수렴만 빠름
+                    x = ext[i] + c.smooth_omega * (x - ext[i])
                 ext[i] = clamp(x, lo_l[k], hi_l[k])
         # 계획선 기울기 한계 (2026-12-01 Map 61 s≈5520~5548): 128 km/h 에서 계획 뒤쪽이 한 프레임에 −3.8 → −9.2 로 바뀌어 45 m 안에 7.8 m 옮기는 선
         #  (12~25 m 기울기 0.15~0.2 = 옆 속도 약 6 m/s) → 조향 지연 0.5초인 차가 −22° 로 따라가다 끝선 밖 3 m (벌점). 속도 상한으로 막으면 급제동이 겹쳐 더 나쁨
@@ -1178,7 +1202,8 @@ class SteerGain:
     - 데이터가 적은 속도 구간은 '곡률형(g=상수)'과 '요레이트형(g·v=상수)' 중
       잔차가 작은 모델로 채움 (게임이 어떤 조향 방식인지 몰라도 스스로 판별)."""
 
-    def __init__(self, init: float, lam: float = 0.998):
+    def __init__(self, init: float, lam: float = 0.998, interp: bool = False):
+        self.interp = interp              # 칸 가운데 사이 선형 보간 (Config.gain_interp)
         self.bins = 16                    # 0~320 km/h, 20 km/h 간격
         self.lam = lam
         self.init = init
@@ -1231,9 +1256,7 @@ class SteerGain:
         #  이득을 크게 잡으면 덜 꺾는 쪽으로 틀리고(적분기가 보정), 작게 잡으면 과조향→마찰원 포화
         return max(gc, gy)
 
-    def get(self, v: float) -> float:
-        b = self._bin(v)
-        m = self.model(v)
+    def _bin_gain(self, b: int, m: float) -> float:
         # 구간 데이터 무게: 조향² 합 0.05 이상이면 구간 값 위주
         w = clamp(self.sxx[b] / 0.05, 0.0, 1.0)
         g = m
@@ -1241,6 +1264,21 @@ class SteerGain:
             gb = self.sxy[b] / self.sxx[b]
             gb = clamp(gb, 0.4 * m, 2.5 * m)
             g = w * gb + (1 - w) * m
+        return g
+
+    def get(self, v: float) -> float:
+        m = self.model(v)
+        if self.interp:
+            # 칸 가운데((b+0.5)×20 km/h) 사이 선형 보간 (2026-12-02 Map 10 1랩 s≈600~670): 120~140 칸 0.048, 140~160 칸 0.038 이라
+            #  140 km/h 를 넘나들 때마다 같은 목표 곡률의 조향 명령이 25% 튀고 지연 보상 예측도 바뀜 → 131~142 km/h 직선에서 진행 방향 +11 → −26° 흔들림
+            x = v * 3.6 / 20.0 - 0.5
+            b0 = int(math.floor(x))
+            f = clamp(x - b0, 0.0, 1.0)
+            b0c = int(clamp(b0, 0, self.bins - 1))
+            b1c = int(clamp(b0 + 1, 0, self.bins - 1))
+            g = (1.0 - f) * self._bin_gain(b0c, m) + f * self._bin_gain(b1c, m)
+        else:
+            g = self._bin_gain(self._bin(v), m)
         # 증거가 적을 때는 사전값의 30% 아래로 내려가지 않게 (작게 잘못 배우면 과조향 → 위험)
         if self.Sxx < 0.3:
             g = max(g, 0.3 * self.init)
@@ -1485,7 +1523,7 @@ class RaceBrain:
         self.adapter = SsafyAdapter(c)
         self.planner = PathPlanner(c)
         self.speed_planner = SpeedPlanner(c)
-        self.steer_gain = SteerGain(c.steer_gain_init)
+        self.steer_gain = SteerGain(c.steer_gain_init, interp=c.gain_interp)
         self.grip = GripMap(c.bin_len)
         self.a_lat = c.a_lat_init
         self.a_brake = c.a_brake_init            # 브레이크 1당 타이어 감속도 (부분 브레이크로 추정)
@@ -2418,7 +2456,7 @@ class RaceBrain:
             r = self.sg_xy / math.sqrt(max(self.sg_xx * self.sg_yy, 1e-12))
             if self.sg_n >= 6 and self.sg_xx > 0.003 and r < -0.5:
                 self.auto_sign = -self.auto_sign
-                self.steer_gain = SteerGain(self.cfg.steer_gain_init)
+                self.steer_gain = SteerGain(self.cfg.steer_gain_init, interp=self.cfg.gain_interp)
                 self.integ = 0.0
                 self.lag_sig = [0.0] * len(self.lag_taus)
                 self.sg_xx = self.sg_xy = self.sg_yy = 0.0
@@ -2465,7 +2503,7 @@ class RaceBrain:
             #  (출발 직후 40초 안에서만, 충분한 데이터가 쌓였을 때만)
             if (self.t_move < 40.0 and min(self.lag_sxx) > 0.02 and max(rs) < -0.4):
                 self.auto_sign = -self.auto_sign
-                self.steer_gain = SteerGain(self.cfg.steer_gain_init)
+                self.steer_gain = SteerGain(self.cfg.steer_gain_init, interp=self.cfg.gain_interp)
                 self.integ = 0.0
                 self.lag_sig = [0.0] * len(self.lag_taus)
                 self.lag_sxx = [0.0] * len(self.lag_taus)

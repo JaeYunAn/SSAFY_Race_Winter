@@ -1,0 +1,1 @@
+{"grip_scale_near": 1.1, "near_tight_k": 0.03, "clear_over": {"lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 2.0, "grip_scale": 1.4, "kappa_skip": 12.5, "smooth_omega": 1.8, "ff_preview": 0.35}}

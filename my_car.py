@@ -254,8 +254,11 @@ class Config:
     # 장애물·다른 차를 한 번도 못 봤을 때 쓰는 Config 값들 (보이면 원래 값으로). None 이면 끔.
     #  2026-12-01 사이클 114 채택: 평활화 120·끝 여유 1.5 (도로 폭 비례 끔)·그립 1.4·자세 곡률 건너뛰기 12.5, 옆 속도 상한은 끔
     #  2026-12-02 사이클 131 채택: 끝 여유 1.5 → 2.0 (Map 10 결승선 왼쪽의 센서에 안 보이는 구조물에 −6.2 이하에서 2번 충돌)
+    #  2026-12-02 사이클 152 채택: 평활화 과이완 1.8 (선이 수렴해 코너 곡률을 더 줄임) + 피드포워드 0.35초 앞 곡률 (조향 지연 0.5초에 맞춤)
+    #   + kappa_floor 0.4 (수렴한 선의 곡률을 속도 계획이 믿음) + 조향 반응 칸 보간 + 타이어 포화 중 적분 멈춤 0.9. Map 10 75.38 → 70.49
     clear_over: Optional[Dict[str, Any]] = field(default_factory=lambda: {
-        "lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 2.0, "grip_scale": 1.4, "kappa_skip": 12.5})
+        "lat_u_max": 0.0, "smooth_iters": 120, "edge_soft_frac": 0.0, "edge_soft": 2.0, "grip_scale": 1.4, "kappa_skip": 12.5,
+        "smooth_omega": 1.8, "ff_preview": 0.35, "kappa_floor": 0.4, "gain_interp": True, "integ_sat_frac": 0.9})
     klim_base: bool = False             # True 면 조향 곡률 상한에 장애물 근처 그립 배율 대신 기본 그립 배율(grip_scale)을 씀
     klim_ff: float = 1.4                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔. 사이클 55 채택
     esc_psi: float = 0.35               # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진). 사이클 55 채택
@@ -2033,6 +2036,7 @@ class RaceBrain:
                 for k, v in self._clear_saved.items():
                     setattr(c, k, v)
                 self._clear_saved = {}
+        self.steer_gain.interp = c.gain_interp     # 조향 반응 보간도 장애물 없는 길 모드에서 바꿀 수 있게 (생성 때 값 고정 → 매 프레임 설정 따름)
         if len(self.t_list) != c.plan_stations + 1:
             self.t_list = [k * c.plan_ds / max(fr.v, 5.0) for k in range(c.plan_stations + 1)]
         anchor_ok = fr.moving_forward and not fr.teleport and self.t - self.last_recover_t > 1.5

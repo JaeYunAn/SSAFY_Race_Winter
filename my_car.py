@@ -237,6 +237,7 @@ class Config:
     grip_scale_clear: Optional[float] = None  # 이번 주행에서 장애물·다른 차를 한 번도 못 봤을 때의 그립 배율 (None = grip_scale)
     grip_scale_near_wide: Optional[float] = None  # 계획선이 장애물 옆을 near_wide_clear m 넘게 떨어져 지나면 쓰는 근처 그립 (None = grip_scale_near 하나만)
     near_wide_clear: float = 4.5
+    near_tight_k: float = 0.0           # >0 이면 도로 곡률이 이 값을 넘는 급커브 지점에서는 근처 그립을 1.0 보다 올리지 않음. 0 이면 끔
     grip_scale_near_lo: Optional[float] = None  # 차 속도가 near_v_lo 이하일 때의 장애물 근처 그립 배율 (None = grip_scale_near 하나만)
     near_v_lo: float = 25.0             # (m/s) 90 km/h
     near_v_hi: float = 33.0             # (m/s) 119 km/h, 이 위로는 grip_scale_near
@@ -256,6 +257,7 @@ class Config:
     obs_brake_scale: float = 1.0        # 장애물 앞 obs_brake_pre m 부터의 계획 감속 배율 (1 = 예전). 작을수록 일찍·약하게 감속
     obs_brake_pre: float = 100.0
     kappa_skip: float = 0.0             # 속도 계획에서 차 앞 이 거리(m) 안은 '지금 자세를 바로잡는 곡률' 대신 그 뒤 경로 곡률·도로 곡률을 씀. 0 이면 끔
+    kappa_skip_psi: float = 10.0        # kappa_skip 을 쓰는 진행 방향 오차 상한(도). 10 = 예전 (2026-12-02 Map 10 코너에서 −16 ~ −22° 라 안 걸림)
     kappa_skip_add: float = 0.0         # 그때 자세 곡률을 그 뒤 경로 곡률보다 이만큼(1/m)까지는 그대로 씀 (0 = 모두 건너뜀)
     obs_soft: float = 0.5               # 평활화 통로를 장애물·다른 차 막힘 경계에서 이만큼(m) 더 떨어뜨림 (격자 DP 가 고른 칸까지만). 0 이면 끔. 사이클 55 채택
     bump_avoid: bool = True            # 센서에 없는 것에 부딪히면 그 자리를 지나갈 때까지만 비켜 감 (다음 바퀴에는 안 씀)
@@ -2002,6 +2004,15 @@ class RaceBrain:
                     gs_v[k] = g_near
                 for k in range(k0_s, k1 + 1):
                     gs[k] = g_near
+        if c.near_tight_k > 0.0:
+            # 급커브 안 장애물 근처 그립 (2026-12-02 Map 61 결승 직전 급커브): 근처 그립을 1.10 으로 올리면 출구 장애물의 근처 구간이
+            #  급커브 둘째 회전까지 덮여 빨리 들어가고 출구에서 후진 (4번 중 2번) → 도로 곡률이 near_tight_k 넘는 지점은 1.0 위로 안 올림
+            for k in range(N):
+                if gs_v[k] > 1.0 and gs_v[k] < g_base:
+                    if abs(geo.curvature(max(0.0, k * c.plan_ds - c.plan_ds / 2), k * c.plan_ds + c.plan_ds / 2)) > c.near_tight_k:
+                        gs_v[k] = 1.0
+                        if k < len(gs):
+                            gs[k] = min(gs[k], 1.0)
         self.gs0 = gs[0]
         mu = [self.a_lat * self.grip.get(self._s_ahead(k * c.plan_ds)) * self.factor * gs_v[k] for k in range(N)]
         vcap = c.max_speed_kmh / 3.6
@@ -2030,7 +2041,7 @@ class RaceBrain:
                 for k in range(k0, k1 + 1):
                     bsc[k] = c.obs_brake_scale
         kskip = 0.0
-        if (c.kappa_skip > 0.0 and fr.moving_forward and abs(fr.psi) < 10.0 * DEG and fr.v > 15.0
+        if (c.kappa_skip > 0.0 and fr.moving_forward and abs(fr.psi) < c.kappa_skip_psi * DEG and fr.v > 15.0
                 and self.t - self.last_recover_t > 1.5 and not fr.collided):
             kskip = c.kappa_skip
         prof = self.speed_planner.build(plan, geo, fr.v, mu, self.a_brake, self.decel, self.a_drive, self.drag, vcap,

@@ -106,6 +106,7 @@ class Config:
     edge_pred_lag: float = 0.5          # 그때 쓰는 조향 지연(초)
     edge_pred_alat: float = 12.0        # 그때 쓰는 옆 가속(m/s²)
     edge_pred_max: float = 3.0          # 늘리는 여유의 상한(m)
+    gap_center: float = 0.0             # >0 이면 장애물 막힘이 있는 지점의 평활화 통로를 그 틈 가운데 쪽으로 이 비율만큼 좁힘 (0.5 = 가운데 절반). 0 이면 끔
     edge_gap_min: float = 0.0           # >0 이면 장애물 막힘이 있는 지점이라도 끝 여유를 둔 뒤 틈이 이만큼(m) 남으면 끝 여유를 지킴. 0 이면 끔
     edge_v: float = 0.0                 # 계획 속도가 edge_v0(m/s) 를 넘으면 1 m/s 당 이만큼(m) 도로 끝 여유를 더함 (최대 edge_v_max). 0 이면 끔
     edge_v0: float = 30.0
@@ -992,6 +993,12 @@ class PathPlanner:
                     hi = min(hi, Bp)
                 elif ep_side < 0 and -Bp <= hi - 0.3:
                     lo = max(lo, -Bp)
+            if k > 0 and c.gap_center > 0.0 and blocks[k] and hi > lo:
+                # 장애물 틈 가운데로 (2026-12-02 Map 61 s≈5622 등): 최소 곡률 평활화가 선을 막힘 경계(장애물 바로 옆) 에 붙이고 차는 추종 오차로
+                #  1~2 m 더 들어가 닿음 → 막힘이 있는 지점의 통로를 틈 가운데 쪽으로 gap_center 비율만큼 좁힘 (넓은 틈일수록 장애물에서 멀리, 좁은 틈은 거의 그대로)
+                mid_g = 0.5 * (lo + hi)
+                half_g = 0.5 * (hi - lo) * (1.0 - c.gap_center)
+                lo, hi = mid_g - half_g, mid_g + half_g
             if k > 0 and fin[k] is not None:
                 # 급커브 안쪽 좌표 한계 (위 frame_frac 설명). 격자 DP 가 그 밖을 골랐으면(그 길밖에 없는 틈) 그 칸까지는 허용
                 sgn, lim = fin[k]

@@ -153,6 +153,8 @@ class Config:
     a_brake_max: float = 18.0
     a_drive_init: float = 6.0
     drag_init: float = 0.001
+    grip_v_hi: float = 0.0              # >0 이면 코너 한계 속도가 이 값(m/s) 을 넘는 지점은 그립을 grip_hi_ratio 배로 (빠를수록 조향 지연 넘침이 커서). 0 이면 끔
+    grip_hi_ratio: float = 1.0
     steer_lock_frac: float = 0.0        # >0 이면 속도 계획에 조향 한계: v ≤ (이 값 × 학습한 회전형 조향 상수 c_yaw) / 경로 곡률. 0 이면 끔
     integ_sat_frac: float = 0.0         # >0 이면 측정 옆 가속(|실제 곡률|·v²) 이 계획 그립(a_lat × 구간 그립 × 그립 배율) 의 이 비율을 넘는 동안 조향 적분을 멈춤. 0 이면 끔
     gain_interp: bool = False           # True 면 조향 반응을 20 km/h 칸 가운데 사이에서 선형 보간 (False = 예전: 칸 값 그대로, 칸 경계에서 계단)
@@ -1180,6 +1182,10 @@ class SpeedPlanner:
             #  64 km/h 에서 진행 방향 오차가 −53° 까지 (언더스티어) → 곡률이 tight_k 넘는 지점은 그립을 tight_scale 배 (1 = 예전)
             mu_k = mu[k] * c.tight_scale if (c.tight_scale < 1.0 and ak > c.tight_k) else mu[k]
             vk = vcap if ak < 1e-5 else min(vcap, math.sqrt(mu_k / ak))
+            if c.grip_v_hi > 0.0 and c.grip_hi_ratio < 1.0 and vk > c.grip_v_hi and ak >= 1e-5:
+                # 속도별 그립 (2026-12-02 Map 10): 그립 1.5 의 벌점은 160~180 km/h S 구간의 옆 넘침 (조향 지연 0.5초 × 속도) 에서 시작.
+                #  느린 코너 (최저 119~126 km/h) 는 그립 한계라 더 쓸 수 있음 → 한계 속도가 grip_v_hi 를 넘는 곳만 그립을 grip_hi_ratio 배 (그 아래로는 안 내림)
+                vk = max(c.grip_v_hi, min(vk, math.sqrt(mu_k * c.grip_hi_ratio / ak)))
             if yaw_lock > 0.0 and ak > 1e-5:
                 # 조향 한계 (2026-12-02 Map 61 s≈1942·s≈5800 급커브 직후 장애물): 안쪽 선의 실제 곡률 (0.09~0.15) 이 조향을 끝까지 꺾어 낼 수 있는
                 #  곡률 (실측 40 km/h 약 0.10, 55 km/h 약 0.075 = 최대 회전 속도 약 1.1 rad/s) 을 넘어 차가 바깥으로 흘러 진행 방향 +27 ~ +40° 로 출구 장애물 쪽.

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 193,
+ "cycle": 194,
  "baseline": {
   "10": {
    "n": 3,
@@ -156,7 +156,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 4,
+ "no_adopt_streak": 5,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2362,6 +2362,14 @@
     216.93
    ],
    "verdict": "ssafy 근처 그립 묶음 (1.1 + 급커브 0.03 + 넉넉히 1.2): -1.42, 충돌 0.5·리셋 0.25 불합격"
+  },
+  "c193_speed_nearlo": {
+   "31": [
+    123.91,
+    129.93,
+    122.77
+   ],
+   "verdict": "speed 저속 근처 그립 1.25: +0.35 깨끗, 불합격 (122.77 은 31 최고)"
   }
  },
  "recheck": [

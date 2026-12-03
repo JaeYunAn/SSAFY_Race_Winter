@@ -43,6 +43,11 @@ def main():
     vpass = "--vpass" in args
     if vpass:
         args.remove("--vpass")
+    if "--global" in args:
+        args.remove("--global")
+    ref_mode = "--ref" in args
+    if ref_mode:
+        args.remove("--ref")
     log = args[0]
     overs = [{}] + [json.loads(a) for a in args[1:]]
     import my_car as mc
@@ -65,7 +70,7 @@ def main():
     print("{:<52}{:>7}{:>7}{:>7}{:>7}{:>9}{:>8}{:>7}".format("덮어쓰기", "n최소", "n최대", "k비", "코너v", "시간(s)", "고속ψ", "ms"))
     import time as _t
 
-    def run(c, vprof):
+    def run(c, vprof, gline=None):
         half = 9.25
         planner = mc.PathPlanner(c)
         s0 = s_start
@@ -93,7 +98,10 @@ def main():
                           knot_d=kd, knot_th=kt, kr0=k_at(s0), s=s0)
             geo = mc.RoadGeometry(kd, kt)
             t0 = _t.perf_counter()
-            plan = planner.plan(fr, geo, s0, t_list, True)
+            ref = None
+            if gline is not None:
+                ref = [mc.lerp_list(gline[0], gline[1], s0 + k * c.plan_ds) for k in range(c.plan_stations + 1)]
+            plan = planner.plan(fr, geo, s0, t_list, True, ref)
             tc += _t.perf_counter() - t0
             steps += 1
             vstep = v if vprof is None else max(5.0, mc.lerp_list(vprof[0], vprof[1], s0))
@@ -132,13 +140,75 @@ def main():
                     vc=3.6 * sum(mins) / max(len(mins), 1), T=T, hpsi=math.degrees(hps),
                     ms=1000 * tc / max(steps, 1), prof=(log_s, vv))
 
+    def speed_eval(c, log_s, log_k, log_n):
+        lim = [min(70.0, math.sqrt(mu / max(abs(kk), c.kappa_floor * abs(k_at(s)), 1e-6))) for s, kk in zip(log_s, log_k)]
+        vv = list(lim)
+        for i in range(1, len(vv)):
+            vv[i] = min(vv[i], math.sqrt(vv[i - 1] ** 2 + 2 * 4.0 * (log_s[i] - log_s[i - 1])))
+        for i in range(len(vv) - 2, -1, -1):
+            vv[i] = min(vv[i], math.sqrt(vv[i + 1] ** 2 + 2 * 13.0 * (log_s[i + 1] - log_s[i])))
+        T = sum((log_s[i] - log_s[i - 1]) / max(0.5 * (vv[i] + vv[i - 1]), 1.0) for i in range(1, len(vv)))
+        num = den = 0.0
+        for s, kp in zip(log_s, log_k):
+            kr = abs(k_at(s))
+            if kr > 0.008:
+                num += abs(kp)
+                den += kr
+        mins = [vv[i] for i in range(1, len(vv) - 1) if vv[i] <= vv[i - 1] and vv[i] <= vv[i + 1] and vv[i] < 55]
+        return dict(nmin=min(log_n), nmax=max(log_n), kratio=num / max(den, 1e-9),
+                    vc=3.6 * sum(mins) / max(len(mins), 1), T=T)
+
+    def run_global(c, omega=1.9, iters=20000, ds=2.5):
+        # 전역 최소 곡률 선 (2026-12-03 맵별 트랙 정보 검토): 차 앞 150 m 만 보는 대신 구간 전체를 한 번에 풂 (같은 통로·같은 목적)
+        half = 9.25
+        B = max(0.5, half - 0.5 * c.car_width - c.edge_margin)
+        es = c.edge_soft if c.edge_soft_frac <= 0.0 else c.edge_soft_frac * max(half - 1.25, 1.0)
+        Bs = B - es
+        a0, a1 = s_start - 100.0, s_end + 100.0
+        m = int((a1 - a0) / ds) + 1
+        ss = [a0 + i * ds for i in range(m)]
+        kk = [k_at(s) * ds * ds for s in ss]
+        n = [0.0] * m
+        for _ in range(iters):
+            for i in range(1, m - 1):
+                num = 0.0
+                den = 0.0
+                if i >= 2:
+                    num += -(kk[i - 1] - 2 * n[i - 1] + n[i - 2])
+                    den += 1.0
+                num += 2 * (kk[i] + n[i + 1] + n[i - 1])
+                den += 4.0
+                if i <= m - 3:
+                    num += -(kk[i + 1] + n[i + 2] - 2 * n[i + 1])
+                    den += 1.0
+                x = n[i] + omega * (num / den - n[i])
+                n[i] = max(-Bs, min(Bs, x))
+        kap = [0.0] * m
+        for i in range(1, m - 1):
+            kap[i] = k_at(ss[i]) + (n[i + 1] - 2 * n[i] + n[i - 1]) / (ds * ds)
+            if c.metric_kappa:
+                a_ = max(0.3, min(3.0, 1.0 - n[i] * k_at(ss[i])))
+                kap[i] = k_at(ss[i]) / a_ + (kap[i] - k_at(ss[i])) / (a_ * a_)
+        log_s = [s for s in ss if s_start <= s <= s_end]
+        log_n = [mc.lerp_list(ss, n, s) for s in log_s]
+        log_k = [mc.lerp_list(ss, kap, s) for s in log_s]
+        r = speed_eval(c, log_s, log_k, log_n)
+        r["line"] = (ss, n)
+        return r
+
     for over in overs:
         c = mc.Config()
         for k, v in over.items():
             setattr(c, k, v)
-        r = run(c, None)
+        if "--global" in sys.argv:
+            r = run_global(c)
+            print("{:<52}{:>7.1f}{:>7.1f}{:>7.2f}{:>7.0f}{:>9.2f}{:>8}{:>7}".format(
+                "전역 " + json.dumps(over)[:46], r["nmin"], r["nmax"], r["kratio"], r["vc"], r["T"], "-", "-"))
+            continue
+        gl = run_global(c)["line"] if (ref_mode and c.ref_w > 0.0) else None
+        r = run(c, None, gl)
         if vpass:
-            r = run(c, r["prof"])
+            r = run(c, r["prof"], gl)
         print("{:<52}{:>7.1f}{:>7.1f}{:>7.2f}{:>7.0f}{:>9.2f}{:>8.1f}{:>7.1f}".format(
             json.dumps(over)[:51], r["nmin"], r["nmax"], r["kratio"], r["vc"], r["T"], r["hpsi"], r["ms"]))
 

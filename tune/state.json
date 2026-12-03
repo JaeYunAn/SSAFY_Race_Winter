@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 188,
+ "cycle": 189,
  "baseline": {
   "10": {
    "n": 3,
@@ -228,7 +228,7 @@
    "result": "31 3번 129.62 -> 125.19 (-4.44, 문턱 -3.87), 사고 0. 10·61·161 같은 경로"
   }
  ],
- "adopted_since_161": 3,
+ "adopted_since_161": 0,
  "check161": [
   {
    "when": "2026-11-28 17:49",
@@ -288,6 +288,16 @@
    "pen": 0,
    "after_adopted": 3,
    "note": "맵 정보 끈 설정 (map_profiles False) 일반 코드 점검. 지난 점검 138.63 (12-02) 보다 조금 빠름, 사고 0 → 멈춤 조건 아님"
+  },
+  {
+   "when": "2026-12-03 17:34",
+   "time": 137.61,
+   "vs_initial": -15.52,
+   "col": 0,
+   "reverse": 0,
+   "pen": 0,
+   "after_adopted": 3,
+   "note": "맵 정보 끈 설정 (map_profiles False) 일반 코드 점검. 지난 점검 137.0 과 같은 수준 (흔들림 안), 사고 0 → 멈춤 조건 아님"
   }
  ],
  "sim_fail_streak": 0,

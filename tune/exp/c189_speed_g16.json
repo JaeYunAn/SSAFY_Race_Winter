@@ -1,0 +1,1 @@
+{"track_over": {"basic": {"grip_scale": 1.7, "steer_smith": 0.5, "smith_offset": 0.0}, "germany": {"steer_smith": 0.5, "smith_offset": 0.0, "grip_scale": 1.5, "lat_u_max": 4.0, "tight_scale": 0.87}, "ssafy": {"steer_smith": 0.5, "smith_offset": 0.0, "lat_u_max": 4.0}, "speed": {"steer_smith": 0.5, "smith_offset": 0.0, "grip_scale_near": 1.1, "grip_scale": 1.6, "lat_u_max": 4.0}}}

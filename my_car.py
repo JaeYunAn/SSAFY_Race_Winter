@@ -303,6 +303,7 @@ class Config:
     ref_from: float = 0.0               # 이 거리(m) 앞 지점만 당김 (계획 끝만 전역 선에 맞추고 그 앞은 차 자세에서 곡률 최소로 이어지게). 0 = 차 앞부터
     ref_obs_gap: float = 30.0           # 장애물 막힘 지점 앞뒤 이 거리(m) 안은 당기지 않음 (회피는 센서로)
     ref_tracks: str = "basic"           # 전역 선을 쓰는 트랙 이름 (쉼표로)
+    track_sec: Optional[Dict[str, List[List[float]]]] = None  # 알아본 트랙의 구간 그립 {트랙 이름: [[시작 m, 끝 m, 배율], ...]} (트랙 거리, 속도 계획 그립에 곱함). None 이면 끔
     # 알아본 트랙에만 쓰는 Config 덮어쓰기 {트랙 이름: {키: 값}} (장애물 없는 길 모드 위에 합침). None 이면 끔
     #  2026-12-03 사이클 169 채택: basic (Map 10) 은 지연 보상 창 0.5초 (학습 지연 전부) + 그립 1.7 → Map 10 70.80 → 67.87, 3번 모두 사고 0
     #  (같은 설정은 가짜 차 견고성 basic 에서 무너져 일반 코드로는 못 씀. 실제 Map 10 에서만 확인된 값이라 그 트랙으로 알아봤을 때만)
@@ -2455,6 +2456,19 @@ class RaceBrain:
                             gs[k] = min(gs[k], 1.0)
         self.gs0 = gs[0]
         mu = [self.a_lat * self.grip.get(self._s_ahead(k * c.plan_ds)) * self.factor * gs_v[k] for k in range(N)]
+        # 맵별 구간 그립 (2026-12-03): 알아본 트랙의 트랙 거리 [시작, 끝) 구간만 속도 계획 그립에 배율 (트랙 모양 정보, 장애물 정보 아님)
+        if c.track_sec and self.matcher.track is not None and self.matcher.track in c.track_sec:
+            td = TRACK_DATA[self.matcher.track]
+            lapm = td["N"] * 10.0
+            x0 = (self.matcher.off + self.adapter.wp_count) * 10.0 + (c.angle_step - (self.adapter.prev_along or 0.0))
+            for k in range(N):
+                xk = x0 + k * c.plan_ds
+                if td["closed"]:
+                    xk %= lapm
+                for a_, b_, f_ in c.track_sec[self.matcher.track]:
+                    if a_ <= xk < b_:
+                        mu[k] *= f_
+                        break
         vcap = c.max_speed_kmh / 3.6
         # 제동 방향 그립 (타원 마찰원): 실측 제동+옆 가속 합이 약 13~14 로 옆 그립(약 11)보다 큼 (2026-11-25 Map 10).
         #  계획은 실제로 낸 최대 제동(brake_cap)보다 3%만 더 씀 → 낼 수 있으면 다음에 조금 더, 포화되면 그 값에 멈춤

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 169,
+ "cycle": 171,
  "baseline": {
   "10": {
    "n": 3,
@@ -193,7 +193,7 @@
   {
    "cycle": 169,
    "when": "2026-12-03 09:46",
-   "commit": "(이 커밋)",
+   "commit": "a5ebe72",
    "what": "map_profiles True (센서로 트랙 알아보기), track_over basic {grip_scale 1.7, steer_smith 0.5, smith_offset 0}",
    "result": "10 70.80 -> 67.87 (3번 깨끗, 2랩 29.94~30.06), 31·61 같은 경로"
   }
@@ -2112,6 +2112,14 @@
     67.54
    ],
    "verdict": "채택: Map 10 −2.93 (문턱 −2.03), 3번 깨끗"
+  },
+  "c170_to_basic18": {
+   "10": [
+    66.38,
+    69.7,
+    71.05
+   ],
+   "verdict": "basic 그립 1.8: 1랩 S 구간 벌점 → 불합격"
   }
  },
  "recheck": [

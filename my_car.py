@@ -310,9 +310,12 @@ class Config:
     #  2026-12-03 사이클 178 채택: germany (Map 161) 는 지연 보상 창 0.5초 + 그립 1.5 + 계획 옆 속도 상한 4.0 m/s → 161 139.09 → 133.55, 3번 모두 사고 0
     #  (그립만 올리면 장애물 없는 코너만 빨라짐. 장애물 구간은 옆 속도 상한 2.5 의 최저 속도 126 km/h 에 묶여 있었음. 그립 1.7 은 급커브 두 곳 벌점)
     #  장애물 근처 그립 (grip_scale_near 1.0) 과 장애물 판단은 일반 코드 그대로 (장애물 위치 정보 없음)
+    #  2026-12-03 사이클 182 채택 (안전 변경): ssafy (Map 61) 는 지연 보상 창 0.5초 + 계획 옆 속도 상한 4.0 (그립은 일반 값 그대로)
+    #  → 61 6번 208.68 (기준 209.65), 충돌 주행당 0.667 → 0.17. 그립 1.5 까지 넣으면 (사이클 181) s≈560 코너 벽 충돌·벌점
     track_over: Optional[Dict[str, Dict[str, Any]]] = field(default_factory=lambda: {
         "basic": {"grip_scale": 1.7, "steer_smith": 0.5, "smith_offset": 0.0},
-        "germany": {"steer_smith": 0.5, "smith_offset": 0.0, "grip_scale": 1.5, "lat_u_max": 4.0}})
+        "germany": {"steer_smith": 0.5, "smith_offset": 0.0, "grip_scale": 1.5, "lat_u_max": 4.0},
+        "ssafy": {"steer_smith": 0.5, "smith_offset": 0.0, "lat_u_max": 4.0}})
     integ_sat_frac: float = 0.0         # >0 이면 측정 옆 가속(|실제 곡률|·v²) 이 계획 그립(a_lat × 구간 그립 × 그립 배율) 의 이 비율을 넘는 동안 조향 적분을 멈춤. 0 이면 끔
     gain_interp: bool = False           # True 면 조향 반응을 20 km/h 칸 가운데 사이에서 선형 보간 (False = 예전: 칸 값 그대로, 칸 경계에서 계단)
     steer_gain_init: float = 0.2        # 조향 1당 곡률(1/m). 바퀴 최대 각 약 40~45° 기준 추정

@@ -92,10 +92,21 @@ def noise_rules(base):
 
 
 def judge(label, kind):
+    """kind: dev (10·31 일반 변경) / <맵,맵> (영향 받는 맵만, 사용자 확인 2026-12-03) / val (61 검증) / safe:<맵> (안전 변경).
+    val: 시간은 흔들림 안, 충돌+후진 평균이 기준보다 주행당 0.5 넘게 늘지 않을 것 (벌점·리셋은 늘면 안 됨).
+    safe: 시간은 흔들림 안, 6번 이상 측정, 충돌+후진이 기준의 절반 이하 (빨라지지 않아도 됨)."""
     s = load_state()
     base = s["baseline"]
     new = agg(trials(label))
-    maps = ["10", "31"] if kind == "dev" else (["61"] if kind == "val" else kind.split(","))
+    safe = kind.startswith("safe:")
+    if kind == "dev":
+        maps = ["10", "31"]
+    elif kind == "val":
+        maps = ["61"]
+    elif safe:
+        maps = kind[5:].split(",")
+    else:
+        maps = kind.split(",")
     ok = True
     reasons = []
     deltas, noises = [], []
@@ -115,14 +126,30 @@ def judge(label, kind):
         if d > b["noise"]:
             ok = False
             reasons.append("{}: slower {:+.2f} > noise {:.2f}".format(m, d, b["noise"]))
-        for k in ("col", "crash", "pen", "reset"):
+        if kind == "val" or safe:
+            cc_n = n["col"] + n["crash"]
+            cc_b = b.get("col", 0) + b.get("crash", 0)
+            if safe:
+                if n["n"] < 6:
+                    ok = False
+                    reasons.append("{}: safe 는 6번 이상 필요 ({})".format(m, n["n"]))
+                if cc_n > 0.5 * cc_b + 1e-9:
+                    ok = False
+                    reasons.append("{}: 충돌+후진 {:.2f} > 기준 절반 {:.2f}".format(m, cc_n, 0.5 * cc_b))
+            elif cc_n > cc_b + 0.5 + 1e-9:
+                ok = False
+                reasons.append("{}: 충돌+후진 {:.2f} > 기준 {:.2f} + 0.5".format(m, cc_n, cc_b))
+            keys = ("pen", "reset")
+        else:
+            keys = ("col", "crash", "pen", "reset")
+        for k in keys:
             if n[k] > b.get(k, 0) + 1e-9:
                 ok = False
                 reasons.append("{}: {} {} > base {}".format(m, k, n[k], b.get(k, 0)))
         if n["errors"]:
             ok = False
             reasons.append("{}: brain errors {}".format(m, n["errors"]))
-    if kind == "dev" and deltas and len(deltas) == len(maps):
+    if kind not in ("val",) and not safe and deltas and len(deltas) == len(maps):
         avg_d = sum(deltas) / len(deltas)
         avg_n = sum(noises) / len(noises)
         if avg_d > -avg_n:

@@ -2046,5 +2046,9 @@
 - 다음: 장애물 없는 길 모드의 조향·라인 묶음 (과이완 1.8, ff_preview 0.35, kappa_floor 0.4, 조향 반응 보간, 포화 중 적분 멈춤) 을 germany 에서 늘 켬
   (지금은 161 첫 장애물 s≈903 m 를 보면 꺼짐. 사이클 176·178 에서 빨라진 곳이 장애물 없는 코너)
 
-## 사이클 180 (161 3번, 맵별 변경): 사이클 178 germany 묶음 + smooth_omega 1.8, ff_preview 0.35, kappa_floor 0.4, gain_interp, integ_sat_frac 0.9
+## 사이클 180 (161 3번, 맵별 변경): 사이클 178 germany 묶음 + smooth_omega 1.8, ff_preview 0.35, kappa_floor 0.4, gain_interp, integ_sat_frac 0.9- 결과: 134.78 / 136.14 / 135.46 (평균 135.46, +1.91) → 불합격, 깨끗
+  - Map 10 에서 통한 조향·라인 묶음이 장애물 맵 161 에서는 느림 (사이클 144~147 에서 31·61 이 조금 느려지던 것과 같은 방향)
+- 다음: 161 에서 통한 germany 묶음 (창 0.5 + 그립 1.5 + 옆 속도 상한 4.0) 을 ssafy (Map 61) 전용으로. 61 은 맵별 변경 4번
+
+## 사이클 181 (61 4번, 맵별 변경): track_over ssafy {steer_smith 0.5, smith_offset 0, grip_scale 1.5, lat_u_max 4.0}
 

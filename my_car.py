@@ -1028,7 +1028,8 @@ class PathPlanner:
     def plan(self, fr: Frame, geo: RoadGeometry, travel: float, t_list: List[float], anchor_ok: bool = False,
              ref: Optional[List[float]] = None) -> Plan:
         c = self.cfg
-        K, M, ds = c.plan_stations, self.M, c.plan_ds
+        # 칸 수는 매번 Config 에서 읽음 (2026-12-03: 맵별 덮어쓰기 track_over 로 바꿀 수 있게. 기본 11 = 예전과 같음)
+        K, M, ds = c.plan_stations, max(3, int(c.lanes)), c.plan_ds
         B = max(0.5, fr.half - 0.5 * c.car_width - c.edge_margin)
         # 도로 폭에 비례한 끝 여유 (2026-11-30): 61(반폭 11 m) 은 1.0 이 필요 (s≈5712 벽이 도로 끝선 바로 밖), 31(반폭 8 m) 은 1.0 이면 통로가 ±6.5 로 좁아
         #  고속에서 여유선을 자주 넘고 그때 자세 곡률로 목표 속도가 무너짐 (31 s≈1900~1960 사고: 여유 0.5 에서 8번 중 2번, 1.0 에서 8번 중 5번)

@@ -3,7 +3,7 @@
 
 사용:  .venv/Scripts/python.exe tune/embed_tracks.py
   - my_car.py 의 '# >>> TRACK_DATA' ~ '# <<< TRACK_DATA' 사이를 바꿈 (없으면 EMBEDDED_MEMORY 아래에 새로 넣음)
-  - H: 경유점 구간 진행 방향 (0.1° 정수), line: 전역 최소 곡률 선 (5 m 간격, 0.1 m 정수), N: 구간 수, turn: 한 바퀴 회전 (닫힌 트랙)
+  - H: 경유점 구간 진행 방향 (0.1° 정수), line: 기준선 (5 m 간격, 1 cm 정수), N: 구간 수, turn: 한 바퀴 회전 (닫힌 트랙)
   - 트랙 모양 정보만. 장애물 정보는 넣지 않음
 """
 import json
@@ -35,7 +35,7 @@ def main():
     for name, d in tr.items():
         hl = d["hl"] if not isinstance(d["hl"], list) else d["hl"][0]
         H = [int(round(h * 10)) for h in d["H"]]
-        line = [int(round(x * 10)) for x in d["line"]]
+        line = [int(round(x * 100)) for x in d["line"]]          # 1 cm 정수 (0.1 m 정수는 6.25 m 간격에서 곡률 잡음 약 0.0026)
         out.append('    "%s": {"hl": %s, "closed": %s, "N": %d, "turn": %s, "H": [' % (
             name, hl, "True" if d.get("turn") is not None else "False", d["N"],
             ("%.2f" % d["turn"]) if d.get("turn") is not None else "0.0"))

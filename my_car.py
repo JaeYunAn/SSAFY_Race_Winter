@@ -438,6 +438,9 @@ class Config:
     klim_ff: float = 1.4                # 조향 곡률 상한을 계획 경로 곡률의 이 배수보다 낮추지 않음. 0 이면 끔. 사이클 55 채택
     esc_psi: float = 0.35               # 장애물에 막혀 후진할 때 빈 쪽으로 머리를 이만큼(rad) 돌려 둠. 0 이면 끔 (예전: 똑바로 후진). 사이클 55 채택
     esc_dist: float = 5.0               # 그 장애물이 이만큼(m) 넘게 떨어지고 머리가 돌아가면 후진 끝
+    rev_psi_steer: bool = False         # True 면 벽에서 멀고 앞을 막은 장애물도 없는 후진에서도 머리를 도로 쪽으로 돌리며 후진 (False = 예전: 조향 0)
+    #  2026-12-03 근거: 12월 실제 로그 후진 38번 중 4초 다 채움 4번·−20 km/h 넘게 빨라짐 9번. 대부분 진행 방향 오차 35~93° (벽·스핀 뒤)
+    #  인데 벽에서 먼 후진은 조향 0 이라 오차가 줄지 않아 끝 조건 (오차 20° 아래) 을 못 채움 → 도로를 비스듬히 가로질러 벽까지 후진
     grip_near_pre: float = 40.0         # 장애물 앞 이 거리부터 (m)
     near_pre_speed_only: bool = False   # True 면 grip_near_pre_t 로 늘린 구간은 속도 계획(mu)에만 쓰고 조향 곡률 상한(gs0)은 원래 구간으로
     grip_near_pre_t: float = 0.0        # >0 이면 장애물 앞 근처 그립 구간을 '차 속도 × 이 시간(초)' 까지 늘림 (grip_near_pre 보다 짧게는 안 함). 0 이면 끔
@@ -3163,6 +3166,10 @@ class RaceBrain:
                     psi_t = side * self.cfg.esc_psi
                     steer = clamp((fr.psi - psi_t) / 0.3, -1.0, 1.0)
                     esc_ok = d0 > self.cfg.esc_dist and abs(fr.psi - psi_t) < 0.12
+                elif self.cfg.rev_psi_steer:
+                    steer = clamp(fr.psi / 0.3, -1.0, 1.0)   # 막은 장애물 없음: 벽 쪽 처리처럼 후진하며 머리를 도로 쪽으로 (Config.rev_psi_steer)
+            elif self.cfg.rev_psi_steer:
+                steer = clamp(fr.psi / 0.3, -1.0, 1.0)
             done = self.state_t > 0.5 and ((not ahead_block and not near_wall and abs(fr.psi) < 0.35) or esc_ok)
             if done or self.state_t > 4.0:
                 self.state, self.state_t = self.SETTLE, 0.0

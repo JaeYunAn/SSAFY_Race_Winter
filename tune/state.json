@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 196,
+ "cycle": 197,
  "baseline": {
   "10": {
    "n": 3,
@@ -156,7 +156,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 7,
+ "no_adopt_streak": 8,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2387,6 +2387,14 @@
     130.03
    ],
    "verdict": "speed 옆 속도 상한 바닥 25 m/s: +5.23 깨끗, 불합격 (S 자 구간 더 느림)"
+  },
+  "c196_germany_g17_tight": {
+   "161": [
+    136.51,
+    137.69,
+    136.58
+   ],
+   "verdict": "germany 그립 1.7 + 급커브 0.765: +0.77, 벌점 2/주행 (헤어핀 출구) 불합격"
   }
  },
  "recheck": [

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 191,
+ "cycle": 192,
  "baseline": {
   "10": {
    "n": 3,
@@ -156,7 +156,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 2,
+ "no_adopt_streak": 3,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2345,6 +2345,14 @@
     133.64
    ],
    "verdict": "germany 근처 그립 1.1: +0.15 깨끗, 불합격 (세 번째 장애물 구간 갈래 그대로, 다른 구간 같음)"
+  },
+  "c191_germany_consfade": {
+   "161": [
+    134.67,
+    139.9,
+    133.51
+   ],
+   "verdict": "germany cons_fade 110~150: -0.13 깨끗, 불합격 (빠른 갈래 2번·느린 1번)"
   }
  },
  "recheck": [

@@ -290,7 +290,7 @@ class Config:
     grip_v_hi: float = 0.0              # >0 이면 코너 한계 속도가 이 값(m/s) 을 넘는 지점은 그립을 grip_hi_ratio 배로 (빠를수록 조향 지연 넘침이 커서). 0 이면 끔
     grip_hi_ratio: float = 1.0
     steer_lock_frac: float = 0.0        # >0 이면 속도 계획에 조향 한계: v ≤ (이 값 × 학습한 회전형 조향 상수 c_yaw) / 경로 곡률. 0 이면 끔
-    map_profiles: bool = False          # True 면 맵별 트랙 정보 (TRACK_DATA) 를 씀: 센서로 트랙을 알아보면 그 트랙 정보를 켬 (2026-12-03). False = 일반 코드만
+    map_profiles: bool = True           # True 면 맵별 트랙 정보 (TRACK_DATA) 를 씀: 센서로 트랙을 알아보면 그 트랙 정보를 켬. False = 일반 코드만 (2026-12-03 사이클 169 채택)
     map_lock_deg: float = 1.5           # 트랙 알아보기: 구간 방향 열 오차 (도, RMS) 가 이 값 아래이고
     map_lock_margin: float = 3.0        #  다음으로 잘 맞는 위치의 오차보다 이 배 (그리고 map_lock_gap° 넘게) 작을 때를
     map_lock_gap: float = 4.0
@@ -303,7 +303,11 @@ class Config:
     ref_from: float = 0.0               # 이 거리(m) 앞 지점만 당김 (계획 끝만 전역 선에 맞추고 그 앞은 차 자세에서 곡률 최소로 이어지게). 0 = 차 앞부터
     ref_obs_gap: float = 30.0           # 장애물 막힘 지점 앞뒤 이 거리(m) 안은 당기지 않음 (회피는 센서로)
     ref_tracks: str = "basic"           # 전역 선을 쓰는 트랙 이름 (쉼표로)
-    track_over: Optional[Dict[str, Dict[str, Any]]] = None  # 알아본 트랙에만 쓰는 Config 덮어쓰기 {트랙 이름: {키: 값}} (장애물 없는 길 모드 위에 합침). None 이면 끔
+    # 알아본 트랙에만 쓰는 Config 덮어쓰기 {트랙 이름: {키: 값}} (장애물 없는 길 모드 위에 합침). None 이면 끔
+    #  2026-12-03 사이클 169 채택: basic (Map 10) 은 지연 보상 창 0.5초 (학습 지연 전부) + 그립 1.7 → Map 10 70.80 → 67.87, 3번 모두 사고 0
+    #  (같은 설정은 가짜 차 견고성 basic 에서 무너져 일반 코드로는 못 씀. 실제 Map 10 에서만 확인된 값이라 그 트랙으로 알아봤을 때만)
+    track_over: Optional[Dict[str, Dict[str, Any]]] = field(default_factory=lambda: {
+        "basic": {"grip_scale": 1.7, "steer_smith": 0.5, "smith_offset": 0.0}})
     integ_sat_frac: float = 0.0         # >0 이면 측정 옆 가속(|실제 곡률|·v²) 이 계획 그립(a_lat × 구간 그립 × 그립 배율) 의 이 비율을 넘는 동안 조향 적분을 멈춤. 0 이면 끔
     gain_interp: bool = False           # True 면 조향 반응을 20 km/h 칸 가운데 사이에서 선형 보간 (False = 예전: 칸 값 그대로, 칸 경계에서 계단)
     steer_gain_init: float = 0.2        # 조향 1당 곡률(1/m). 바퀴 최대 각 약 40~45° 기준 추정

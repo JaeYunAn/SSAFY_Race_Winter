@@ -256,6 +256,13 @@ class Config:
     w_curv: float = 4.0e3               # 곡률² 비용
     w_slope: float = 0.8                # 옆으로 움직이는 비용
     w_cons: float = 0.15                # 지난 계획과 다르면 드는 비용 (좌우 흔들림 방지)
+    # 먼 지점의 지난 계획 비용 줄이기 (2026-12-03 Map 161 세 번째 장애물 구간 두 갈래): 장애물이 계획 끝 (150 m) 에 막 들어온 프레임에
+    #  고른 쪽 (정보가 가장 적을 때) 이 w_cons 로 굳어, 거의 곧은 틈 대신 옆으로 6.5 m 돌아가는 폭 좁은 길을 끝까지 고름 (풀브레이크, 2~3초 손해).
+    #  로그 프레임을 경로 계획에 다시 넣어 보면 w_cons 0 이면 늘 곧은 틈. → 거리 cons_fade_d0 ~ cons_fade_d1 (m) 사이에서 w_cons 를 1 → 0 으로 줄임
+    #  (가까운 지점은 그대로라 흔들림 방지는 유지, 먼 지점은 장애물이 가까워지며 다시 판단). 장애물·다른 차가 계획 거리 안에 있을 때만.
+    #  d1 > d0 > 0 일 때만 켬, 기본 꺼짐
+    cons_fade_d0: float = 0.0
+    cons_fade_d1: float = 0.0
     plan_hyst: float = 0.0              # 장애물·다른 차가 없을 때 지난번에 고른 칸에서 벗어나는 비용 (칸 뒤집힘 방지). 0 이면 끔
     anchor_block_m: float = 1.0e9       # 계획 시작점 고정(plan_anchor)을 막는 장애물·다른 차 거리(m). 이보다 먼 것은 무시 (기본 = 계획 거리 안 모두)
     #  2026-11-25 0.3 으로 실제 주행: Map 161 칸 뒤집힘 7.0 → 8.4%, 조향 흔들림 0.088 → 0.092 로 효과 없고 Map 61 은 8.4초 느려져 끔
@@ -1125,8 +1132,12 @@ class PathPlanner:
                     else:
                         dext += au * au / (2.0 * c.drift_alat)
                 dext = max(dext, 0.0)
+            wc = c.w_cons
+            if not free_road and c.cons_fade_d1 > c.cons_fade_d0 > 0.0:
+                # 장애물·다른 차가 계획 거리 안에 있을 때만, 먼 지점은 지난 계획 비용을 줄임 (Config.cons_fade_d0 설명)
+                wc *= clamp((c.cons_fade_d1 - d_list[k]) / (c.cons_fade_d1 - c.cons_fade_d0), 0.0, 1.0)
             for j, nj in enumerate(lanes):
-                cost = c.w_cons * (nj - prev_n[k]) ** 2
+                cost = wc * (nj - prev_n[k]) ** 2
                 if pd is not None:
                     cost += c.plan_hyst * (nj - pd) ** 2
                 edge = abs(nj) - (B - 1.0 - ev[k])

@@ -107,8 +107,9 @@ def seg_curv(H, closed, turn):
     return [0.5 * (h(j + 1) - h(j - 1)) * DEG / L for j in range(N)]
 
 
-def global_line(kappa, closed, Bs, ds=5.0, omega=1.9, iters=30000):
-    """구간 곡률 열 (10 m) → 5 m 간격 전역 최소 곡률 선 n* (사영 과이완)."""
+def global_line(kappa, closed, Bs, ds=5.0, omega=1.9, iters=30000, slope_w=0.0):
+    """구간 곡률 열 (10 m) → 5 m 간격 전역 최소 곡률 선 n* (사영 과이완).
+    slope_w > 0 이면 옆 기울기² (n_{i+1} − n_i)² 비용을 더함 (조향 지연 차가 따라가기 쉬운 덜 급한 옆 이동)."""
     sub = int(round(L / ds))
     kk = []
     for kj in kappa:
@@ -121,7 +122,11 @@ def global_line(kappa, closed, Bs, ds=5.0, omega=1.9, iters=30000):
                 continue
             im1, im2, ip1, ip2 = (i - 1) % m, (i - 2) % m, (i + 1) % m, (i + 2) % m
             num = -(kk[im1] - 2 * n[im1] + n[im2]) + 2 * (kk[i] + n[ip1] + n[im1]) - (kk[ip1] + n[ip2] - 2 * n[ip1])
-            x = n[i] + omega * (num / 6.0 - n[i])
+            den = 6.0
+            if slope_w > 0.0:
+                num += slope_w * (n[im1] + n[ip1])
+                den += 2.0 * slope_w
+            x = n[i] + omega * (num / den - n[i])
             n[i] = max(-Bs, min(Bs, x))
     return n
 
@@ -131,10 +136,17 @@ def main():
     out_path = os.path.join(HERE, "tracks.json")
     if "--out" in args:
         out_path = args[args.index("--out") + 1]
+    slope_w = float(args[args.index("--slope") + 1]) if "--slope" in args else 0.0
+    bs_scale = float(args[args.index("--bs") + 1]) if "--bs" in args else 1.0
     import my_car as mc
     c = mc.Config()
     res = {}
+    only = args[args.index("--only") + 1].split(",") if "--only" in args else None
+    if only and os.path.exists(out_path):
+        res = json.load(open(out_path, encoding="utf-8"))      # 나머지 트랙은 그대로 두고 고친 트랙만 바꿈
     for name, info in TRACKS.items():
+        if only and name not in only:
+            continue
         d = build_H(name, info)
         if d is None:
             print(name, "로그 없음")
@@ -147,8 +159,9 @@ def main():
         else:
             es = c.edge_soft_frac * max(half - 1.25, 1.0) if c.edge_soft_frac > 0 else c.edge_soft
         kap = seg_curv(d["H"], info["closed"], d["turn"] or 0.0)
-        line = global_line(kap, info["closed"], B - es)
-        d["Bs"] = round(B - es, 2)
+        line = global_line(kap, info["closed"], (B - es) * bs_scale, slope_w=slope_w)
+        d["Bs"] = round((B - es) * bs_scale, 2)
+        d["slope_w"] = slope_w
         d["line"] = [round(x, 2) for x in line]
         d["H"] = [round(x, 2) for x in d["H"]]
         res[name] = d

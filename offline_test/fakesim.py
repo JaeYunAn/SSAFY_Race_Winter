@@ -150,8 +150,69 @@ class Track:
         return bi, lat
 
 
+class TrackH(Track):
+    """실제 트랙 모양 (경유점 구간 방향 H, tune/tracks.json) 으로 만든 닫힌 트랙 (2026-12-03 맵별 트랙 정보 시험용).
+    중심선 방향은 경유점 방향 (앞뒤 구간 평균) 사이를 선형으로 (런타임 기준선과 같은 꼴), 10 m 마다 경유점.
+    한 바퀴 회전은 정확히 ±360° 로, 위치 닫힘 오차는 고르게 나눠 없앰. 장애물 없음 (트랙 모양만)"""
+
+    def __init__(self, name, H_deg, turn_deg, width, seg=10.0, res=0.5):
+        self.name = name
+        self.width = width
+        self.half = width / 2.0
+        N = len(H_deg)
+        corr = (math.copysign(360.0, turn_deg) - turn_deg) / N
+        Hs = [math.radians(H_deg[j] + corr * j) for j in range(N)]
+        full = math.radians(math.copysign(360.0, turn_deg))
+
+        def hseg(j):
+            q, r = divmod(j, N)
+            return Hs[r] + q * full
+        sub = int(round(seg / res))
+        xs, ys, hs = [], [], []
+        x = y = 0.0
+        for j in range(N):
+            w0 = 0.5 * (hseg(j - 1) + hseg(j))
+            w1 = 0.5 * (hseg(j) + hseg(j + 1))
+            for k in range(sub):
+                h = w0 + (w1 - w0) * (k + 0.5) / sub
+                xs.append(x)
+                ys.append(y)
+                hs.append(w0 + (w1 - w0) * k / sub)
+                x += res * math.cos(h)
+                y += res * math.sin(h)
+        m = len(xs)
+        ex, ey = x, y                                   # 닫힘 오차 → 고르게 빼기
+        self.x = [xs[i] - ex * i / m for i in range(m)]
+        self.y = [ys[i] - ey * i / m for i in range(m)]
+        self.h = hs
+        self.n = m
+        self.res = res
+        self.length = m * res
+        self.obstacles = []
+        self.hidden = set()
+        self.waypoints = []
+        s = 0.0
+        while s < self.length - 1.0:
+            px, py, _ = self.at(s)
+            self.waypoints.append([px, py, 0.0])
+            s += seg
+
+
 def make_tracks():
     T = {}
+    # 실제 트랙 모양 (2026-12-03): tune/tracks.json 이 있으면 Map 10 (basic)·31 (speed) 모양의 가짜 트랙 (장애물 없음)
+    tj = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tune", "tracks.json")
+    if os.path.exists(tj):
+        try:
+            import json as _json
+            trs = _json.load(open(tj, encoding="utf-8"))
+            for nm, key in (("map10", "basic"), ("map31", "speed")):
+                d = trs.get(key)
+                if d and d.get("turn") is not None:
+                    hl = d["hl"] if not isinstance(d["hl"], list) else d["hl"][0]
+                    T[nm] = TrackH(nm, d["H"], d["turn"], 2.0 * (hl - 1.25))
+        except Exception as e:  # noqa: BLE001
+            print("tracks.json 읽기 실패:", e)
     # Basic Round 흉내: 폭 16 m, 완만한 코너, 장애물 없음 (~1.3 km)
     T["basic"] = Track("basic", [(0, 0), (420, 0), (420, 230), (250, 320), (60, 260), (0, 150)],
                        [70, 80, 60, 90, 60, 70], 16.0)

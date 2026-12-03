@@ -24,7 +24,9 @@ def fmt_list(xs, per=40, indent="        "):
 
 
 def main():
-    tr = json.load(open(os.path.join(HERE, "tracks.json"), encoding="utf-8"))
+    import sys
+    src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "tracks.json")
+    tr = json.load(open(src, encoding="utf-8"))
     out = [BEGIN + " (tune/build_profiles.py → tune/embed_tracks.py 로 만듦. 손으로 고치지 않음)",
            "# 맵별 트랙 정보 (2026-12-03 사용자 결정: 트랙 모양 정보는 허용, 장애물 정보는 넣지 않음).",
            "#  같은 모양의 맵은 하나: basic (10), speed (30·31), ssafy (60·61·70·71), germany (160·161).",

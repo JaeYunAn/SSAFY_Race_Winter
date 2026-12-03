@@ -300,6 +300,7 @@ class Config:
     map_info_deg: float = 8.0           # 비교 구간의 방향 변화가 이보다 작으면 (곧은 길) 비교하지 않음
     ref_w: float = 0.0                  # >0 이면 알아본 트랙의 전역 최소 곡률 선 쪽으로 평활화를 당기는 가중 (0 = 안 씀)
     ref_ramp: float = 20.0              # 차 앞 이 거리(m) 까지는 가중을 0 에서 늘려 차 자세에서 이어지게
+    ref_from: float = 0.0               # 이 거리(m) 앞 지점만 당김 (계획 끝만 전역 선에 맞추고 그 앞은 차 자세에서 곡률 최소로 이어지게). 0 = 차 앞부터
     ref_obs_gap: float = 30.0           # 장애물 막힘 지점 앞뒤 이 거리(m) 안은 당기지 않음 (회피는 센서로)
     ref_tracks: str = "basic"           # 전역 선을 쓰는 트랙 이름 (쉼표로)
     integ_sat_frac: float = 0.0         # >0 이면 측정 옆 가속(|실제 곡률|·v²) 이 계획 그립(a_lat × 구간 그립 × 그립 배율) 의 이 비율을 넘는 동안 조향 적분을 멈춤. 0 이면 끔
@@ -1369,7 +1370,7 @@ class PathPlanner:
             for k in range(1, K + 1):
                 if any(abs(d_list[k] - db) < c.ref_obs_gap for db in bl_d):
                     continue
-                wref[k] = c.ref_w * clamp(d_list[k] / max(c.ref_ramp, 1e-3), 0.0, 1.0)
+                wref[k] = c.ref_w * clamp((d_list[k] - c.ref_from) / max(c.ref_ramp, 1e-3), 0.0, 1.0)
         wsl = [0.0] * (K + 2)
         if c.smooth_slope_w > 0.0:
             for k in range(1, K + 1):

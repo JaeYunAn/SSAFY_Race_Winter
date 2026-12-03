@@ -2016,5 +2016,8 @@
   (계획 옆 속도 상한의 최저 속도 lat_u_vmin 35 m/s). 장애물 없는 급커브 다섯 곳 (s≈840, 2160, 2880, 3840, 4200) 은 그립 1.3 (mu 17.5) 로 50~75 km/h
   → Map 10 에서 통한 조향 지연 보상 창 0.5 + 그립 배율 올림을 germany 전용으로 (장애물 근처 그립 1.0 은 그대로)
 
-## 사이클 176 (161 3번, 맵별 변경): track_over germany {steer_smith 0.5, smith_offset 0, grip_scale 1.5}
+## 사이클 176 (161 3번, 맵별 변경): track_over germany {steer_smith 0.5, smith_offset 0, grip_scale 1.5}- 결과: 137.03 / 135.02 / 137.92 (평균 136.66, −2.43, 문턱 −4.15) → 불합격, 3번 모두 깨끗
+- 다음: 같은 방향으로 그립 1.7 (Map 10 과 같은 값)
+
+## 사이클 177 (161 3번, 맵별 변경): track_over germany {steer_smith 0.5, smith_offset 0, grip_scale 1.7}
 

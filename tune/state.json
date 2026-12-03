@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 194,
+ "cycle": 195,
  "baseline": {
   "10": {
    "n": 3,
@@ -156,7 +156,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 5,
+ "no_adopt_streak": 6,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -300,7 +300,7 @@
    "note": "맵 정보 끈 설정 (map_profiles False) 일반 코드 점검. 지난 점검 137.0 과 같은 수준 (흔들림 안), 사고 0 → 멈춤 조건 아님"
   }
  ],
- "sim_fail_streak": 0,
+ "sim_fail_streak": 1,
  "disabled_strategies": [],
  "user_goals": [
   "직선은 작대기처럼 일자로",
@@ -2370,6 +2370,15 @@
     122.77
    ],
    "verdict": "speed 저속 근처 그립 1.25: +0.35 깨끗, 불합격 (122.77 은 31 최고)"
+  },
+  "c194_ssafy_near_tk02": {
+   "61": [
+    208.58,
+    221.19,
+    null,
+    207.47
+   ],
+   "verdict": "ssafy 근처 그립 묶음 급커브 0.02: 3번째 시뮬레이터 응답 멈춤 (NoControlError) 미완주, 나머지 평균 212.41 (+3.74), 충돌·후진 1 → 불합격. ssafy 근처 그립은 그만"
   }
  },
  "recheck": [

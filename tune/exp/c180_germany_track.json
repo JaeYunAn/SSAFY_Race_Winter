@@ -1,0 +1,1 @@
+{"track_over": {"basic": {"grip_scale": 1.7, "steer_smith": 0.5, "smith_offset": 0.0}, "germany": {"steer_smith": 0.5, "smith_offset": 0.0, "grip_scale": 1.5, "lat_u_max": 4.0, "smooth_omega": 1.8, "ff_preview": 0.35, "kappa_floor": 0.4, "gain_interp": true, "integ_sat_frac": 0.9}}}

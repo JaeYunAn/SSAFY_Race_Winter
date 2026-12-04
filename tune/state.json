@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 219,
+ "cycle": 221,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 19,
+ "no_adopt_streak": 21,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2630,6 +2630,29 @@
     127.01
    ],
    "verdict": "안정 조건 넓힘: 깨끗하지만 +0.39 → 불합격, 제동 중 스로틀 방향 접음"
+  },
+  "c219_germany_clear_edge": {
+   "161": [
+    138.6,
+    139.71,
+    134.5
+   ],
+   "verdict": "germany 장애물 없는 길 통로 ±5.86: +1.45 → 불합격"
+  },
+  "c220_gap_max6": {
+   "kind": "general",
+   "maps": {
+    "10": [
+     67.42,
+     79.74
+    ],
+    "31": [
+     129.13,
+     125.77
+    ]
+   },
+   "verdict": "fail",
+   "note": "gapdv 새 상한 21.6 에 붙음, 10 2번째 S자 사고"
   }
  },
  "recheck": [

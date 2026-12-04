@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 207,
+ "cycle": 210,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 8,
+ "no_adopt_streak": 11,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2514,6 +2514,30 @@
     71.16
    ],
    "verdict": "basic smooth_jerk_w 0.5: 10 +3.11, 벌점 2.33, 불합격 (seg 11 좋아짐, seg 9 넘침 커짐)"
+  },
+  "c207_basic_lead": {
+   "10": [
+    68.63,
+    67.73,
+    68.5
+   ],
+   "verdict": "basic 조향 앞당김 (steer_lead 0.3, smith_offset 0.3): 10 +0.25, 깨끗, 불합격 (추종 오차 −15% 지만 시간 그대로)"
+  },
+  "c208_basic_lead_g18": {
+   "10": [
+    81.03,
+    69.16,
+    68.61
+   ],
+   "verdict": "c207 + basic 그립 1.8: 10 +4.90, 충돌 0.67·벌점 4.67 (S 구간 s≈752), 불합격"
+  },
+  "c209_germany_lead": {
+   "161": [
+    137.55,
+    136.39,
+    136.68
+   ],
+   "verdict": "germany 조향 앞당김: 161 +0.72, 깨끗, 불합격 (161 고속 추종은 이미 좋음)"
   }
  },
  "recheck": [

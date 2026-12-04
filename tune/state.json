@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 203,
+ "cycle": 204,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 4,
+ "no_adopt_streak": 5,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2477,6 +2477,18 @@
     137.5
    ],
    "verdict": "germany kappa_skip 12.5 + psi 5: +0.20, 벌점 0.67 불합격. 남은 제동은 여유선 밖 복귀 곡률"
+  },
+  "c203_kskip_sret": {
+   "10": [
+    67.4,
+    68.55
+   ],
+   "31": [
+    125.32,
+    125.35,
+    125.02
+   ],
+   "verdict": "kappa_skip psi5 + soft_return 30: 10 −0.06, 31 −0.80 (평균 −0.43, 문턱 −1.67) 사고 0, 불합격"
   }
  },
  "recheck": [

@@ -373,6 +373,11 @@ class Config:
     speed_lag: float = 0.25             # 스로틀·브레이크가 실제로 듣기까지 걸리는 시간(초). 2026-11-25 Map 10 실측 0.22~0.33
     gap_comp: bool = True               # 브레이크 뒤 구동 공백 보상 (제동 끝 무렵 목표를 학습값만큼 올림). 끄려면 False
     gap_max: float = 4.0                # 구동 공백 보상 학습값 최대 (m/s). 실측 평균 약 3.3
+    near_block_plan: bool = False       # True 면 '장애물 앞 보수적 가감속' (near_block) 의 장애물 조건을 차의 지금 옆 위치 대신 계획선이 그 장애물 거리에서 지나는 옆 위치로 판단
+    near_block_lat: float = 4.0         # 그 옆 거리 (m). 이 안으로 지나야 near_block
+    #  2026-12-04 근거 (Map 61·31 로그): 계획선은 장애물 옆을 늘 3 m 넘게 떨어져 지나는데 (닿는 거리 2.25), 차의 지금 위치에서 4 m 안이라는 이유로
+    #  브레이크 지연 보상·구동 공백 보상이 꺼져 코너마다 계획보다 8~18 km/h 더 떨어짐 (61 s≈3130 장애물 문 앞: 목표 64~66 인데 풀스로틀로 56 km/h 까지).
+    #  계획선이 4 m 넘게 떨어져 지나는 장애물만 걸린 브레이크 프레임이 주행당 61 53, 31 33, 161 3.5
     brake_ellipse: bool = True          # 제동 방향 그립을 따로 학습해 속도 계획의 마찰원을 앞뒤로 긴 타원으로. 끄려면 False
     bcap_plan_floor: bool = False       # True 면 속도 계획에 쓰는 제동 방향 그립만 옆 그립(a_lat) 아래로 안 내림 (학습값은 그대로). 장애물 없는 길 모드용
     plan_psi_blend: float = 0.0         # >0 이면 계획 출발 방향을 차 진행 방향과 지난 계획 방향을 이 비율로 섞음 (위치는 차 그대로). 0 이면 끔
@@ -2700,7 +2705,12 @@ class RaceBrain:
         inc = sum(a * h for (ts, a, h) in self.acc_sent if ts > self.t - tau_v - 1e-6) if tau_v > 0 else 0.0
         # 장애물·앞차 앞에서 멈추거나 비켜야 할 때는 '브레이크를 덜 밟는 쪽'으로는 예측을 쓰지 않음
         #  (실제 지연이 생각보다 짧으면 덜 밟아서 부딪히게 됨. 일찍 밟는 쪽(inc > 0)은 그대로 씀)
-        near_block = (any(0.0 < d < 60.0 and abs(m - fr.n) < 4.0 for d, m in fr.obstacles)
+        if c.near_block_plan:
+            # 계획선 기준 (Config.near_block_plan): 장애물 거리에서 계획선이 지나는 옆 위치와 near_block_lat m 안일 때만 (그 순간 센서에 보이는 장애물)
+            ob_near = any(0.0 < d < 60.0 and abs(m - lerp_list(plan.d, plan.n, d)) < c.near_block_lat for d, m in fr.obstacles)
+        else:
+            ob_near = any(0.0 < d < 60.0 and abs(m - fr.n) < 4.0 for d, m in fr.obstacles)
+        near_block = (ob_near
                       or any(0.0 < d < 40.0 for d, _, _ in fr.opponents)
                       or any(b for b, dd in zip(plan.blocked, plan.d) if dd < 80.0))
         if near_block:

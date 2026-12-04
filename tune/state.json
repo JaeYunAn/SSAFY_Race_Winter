@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 223,
+ "cycle": 224,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 23,
+ "no_adopt_streak": 24,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2677,6 +2677,19 @@
    },
    "verdict": "fail",
    "note": "kappa_floor 0.45: 한계 86→101 km/h 로 올랐지만 평균 −0.81 (흔들림 2.73 안)"
+  },
+  "c223_ssafy_jerk1": {
+   "kind": "map:ssafy",
+   "maps": {
+    "61": [
+     210.76,
+     206.73,
+     209.24,
+     210.46
+    ]
+   },
+   "verdict": "fail",
+   "note": "곡률 변화 비용 1.0: 노린 불룩함은 줄었지만 다른 장애물에서 선을 늦게·크게 옮겨 +1.56"
   }
  },
  "recheck": [
@@ -3592,5 +3605,5 @@
   "noise": 4.551,
   "note": "2026-12-03 사이클 182 채택 (안전 변경: ssafy 로 알아봤을 때 창 0.5 + 옆 속도 상한 4.0) / 2026-12-04 사이클 197 (rev_psi_steer, 후진 0 = 같은 경로) 6번 더함 (흔들림 유지)"
  },
- "next": "c223: ssafy track_over smooth_jerk_w 1.0, Map 61 x4 (평균 203.19 이하)"
+ "next": "c224: basic track_over brake_onset_t 0.3, Map 10 x3 (평균 67.42 이하)"
 }

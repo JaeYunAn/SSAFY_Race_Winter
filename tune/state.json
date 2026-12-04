@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 200,
+ "cycle": 201,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 1,
+ "no_adopt_streak": 2,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2452,6 +2452,14 @@
     128.04
    ],
    "verdict": "speed 도로 밖 edge_margin −0.5: +7.42, 충돌 1.67·벌점 5.33 불합격. 통로를 넓히자 조향 지연으로 넘친 1~2 m 가 벌점선 밖, S 자 직후 장애물 충돌. germany 도로 밖 (c200 계획) 은 하지 않음"
+  },
+  "c200_kskip": {
+   "31": [
+    125.44,
+    123.83,
+    124.97
+   ],
+   "verdict": "일반 kappa_skip 12.5 + psi 5: −1.29 (문턱 −2.73) 사고 0, 불합격 (빨라짐 부족). 견고성 0/0/0/0. 161 germany 맵별로 다시 (c202)"
   }
  },
  "recheck": [

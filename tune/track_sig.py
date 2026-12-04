@@ -42,6 +42,17 @@ def headings(rows):
             j += kp
             started = True
         th = w[8] if isinstance(w[8], list) else []
+        # 경유점 목록 넘어감 (2026-12-04): 출발 ≠ 결승 코스는 결승 약 30 m 앞부터 다음 경유점 거리가 2000 m 넘게 뛰고
+        #  그 칸부터 각도가 출발 지점 엉터리 값 → 거리가 60 m 넘게 뛰는 경유점 k 로 가는 구간 (각도 k−1) 부터 버림 (my_car wp_gap_max 와 같은 규칙)
+        ds = w[6] if len(w) > 6 and isinstance(w[6], list) else []
+        cut = len(th)
+        if ds and ds[0] > 300.0:
+            cut = 0
+        for k in range(1, len(ds)):
+            if ds[k] - ds[k - 1] > 60.0:
+                cut = min(cut, k - 1)
+                break
+        th = th[:cut]
         if not started and j == 0:
             # 출발 엉터리 구간 (61·70·71: 첫 경유점 전까지 각도가 엉터리) → 첫 경유점을 지난 뒤부터 씀
             pass

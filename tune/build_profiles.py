@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """맵별 트랙 정보 만들기 (2026-12-03, 사용자 결정: 맵별 트랙 정보는 허용, 장애물 정보는 넣지 않음).
 
-사용:  .venv/Scripts/python.exe tune/build_profiles.py [--check] [--out tune/tracks.json]
+사용:  .venv/Scripts/python.exe tune/build_profiles.py [--check] [--out tune/tracks.json] [--only 트랙,...] [--same]
+  - --same (--only 와 함께): 그 트랙을 지난번 tracks.json 에 적힌 같은 로그로 다시 만듦 (만드는 방법만 고쳤을 때)
   - 트랙 (같은 모양의 맵은 하나로): basic (10), speed (30·31), ssafy (60·61·70·71), germany (160·161)
   - 이 PC 의 실제 주행 로그 (logs/drive_map<번호>_*.jsonl, 최근 것 여러 개) 의 wpd (경유점 통과 수·앞 구간 각도) 로
     구간 방향 열 H (도, 10 m 경유점 구간마다) 를 복원해 평균 (tune/track_sig.py 와 같은 방법)
@@ -55,9 +56,9 @@ def align(ref, H, max_shift=4):
     return best
 
 
-def build_H(name, info):
+def build_H(name, info, files=None):
     Hs = []
-    for f in logs_for(info["maps"]):
+    for f in (files or logs_for(info["maps"])):
         H, hl = track_sig.headings(track_sig.load(f))
         if H is None or len(H) < 60:
             continue
@@ -147,7 +148,11 @@ def main():
     for name, info in TRACKS.items():
         if only and name not in only:
             continue
-        d = build_H(name, info)
+        files = None
+        if "--same" in args and name in res and res[name].get("logs"):
+            # 지난번과 같은 로그로 다시 만듦 (만드는 방법만 고쳤을 때 다른 로그 때문에 바뀌는 것을 막음)
+            files = [os.path.join(WS, "logs", f) for f in res[name]["logs"]]
+        d = build_H(name, info, files)
         if d is None:
             print(name, "로그 없음")
             continue

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 221,
+ "cycle": 222,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 21,
+ "no_adopt_streak": 22,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2653,6 +2653,18 @@
    },
    "verdict": "fail",
    "note": "gapdv 새 상한 21.6 에 붙음, 10 2번째 S자 사고"
+  },
+  "c221_basic_smodel": {
+   "kind": "map:basic",
+   "maps": {
+    "10": [
+     70.49,
+     68.7,
+     66.28
+    ]
+   },
+   "verdict": "fail",
+   "note": "조향 모형 예측 (지연 0.25 + 1차 0.3), 벌점 11, 흔들림 그대로"
   }
  },
  "recheck": [
@@ -3567,5 +3579,6 @@
   "fails": [],
   "noise": 4.551,
   "note": "2026-12-03 사이클 182 채택 (안전 변경: ssafy 로 알아봤을 때 창 0.5 + 옆 속도 상한 4.0) / 2026-12-04 사이클 197 (rev_psi_steer, 후진 0 = 같은 경로) 6번 더함 (흔들림 유지)"
- }
+ },
+ "next": "c222: speed track_over kappa_floor 0.45, Map 31 x3"
 }

@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 204,
+ "cycle": 206,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 5,
+ "no_adopt_streak": 7,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2489,6 +2489,23 @@
     125.02
    ],
    "verdict": "kappa_skip psi5 + soft_return 30: 10 −0.06, 31 −0.80 (평균 −0.43, 문턱 −1.67) 사고 0, 불합격"
+  },
+  "c204_nbplan": {
+   "31": [
+    127.11,
+    129.32,
+    128.03
+   ],
+   "verdict": "near_block_plan 일반: 31 +2.12 사고 0, 불합격. S 자 진입이 빨라져 31 느린 갈래 3번 모두"
+  },
+  "c205_ssafy_nbplan": {
+   "61": [
+    207.6,
+    207.58,
+    207.64,
+    208.18
+   ],
+   "verdict": "ssafy near_block_plan: 61 +0.01, 충돌 0.5 (기준 0.188), 불합격"
   }
  },
  "recheck": [

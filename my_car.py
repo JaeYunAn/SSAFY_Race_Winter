@@ -338,6 +338,9 @@ class Config:
     #  엉터리 도로 정보를 주면(다른 맵은 0~2°) 첫 경유점을 지날 때까지 조향 0 으로 곧게 출발. launch_max_t 초가 지나면 원래대로
     launch_mode: bool = True
     launch_glitch_deg: float = 60.0
+    wp_gap_max: float = 0.0             # >0 이면 앞 경유점 거리가 바로 앞 칸보다 이만큼(m) 넘게 뛰는 곳부터는 앞 칸 방향 그대로 (곧은 길) 로 봄. 0 이면 끔
+    #  2026-12-04 근거 (Map 61 화면 주행 로그 194134): 출발 ≠ 결승인 코스는 결승 30 m 앞부터 경유점 목록이 출발 지점으로 넘어가
+    #  거리 [11, 19, 29, 38, 2413] · 각도 [7, 12, 15, −152°] (출발 지점 엉터리 값) → 결승선 너머 반지름 9 m 급커브로 읽혀 80 → 49 km/h 제동
     along_gain: float = 1.0             # 다음 경유점까지 남은 거리를 측정값(직선 투영)으로 보정하는 비율 (1 = 매 프레임 측정값 그대로)
     along_jump: float = 1.0e9           # 측정값이 예측과 이보다(m) 크게 어긋날 때만 along_gain 으로 천천히 보정 (기본 = 늘 측정값)
     along_obs_meas: bool = False        # True 면 장애물·다른 차 옆 위치를 옮길 때는 측정한 남은 거리를 씀 (이어 붙인 값은 차 자신의 기준선에만)
@@ -694,6 +697,15 @@ class SsafyAdapter:
             ang.append(ang[-1])
         th = [float(a) * DEG for a in ang[:20]]
         dist = list(_get(raw, "distance_to_way_points", []) or [])
+        if c.wp_gap_max > 0.0 and dist:
+            # 경유점 목록 끝 (Config.wp_gap_max): 거리가 뛰는 경유점 k 로 가는 구간 (각도 k−1) 부터 그 앞 구간 방향 그대로
+            cut = 0 if dist[0] > 5.0 * c.wp_gap_max else None
+            for k in range(1, min(len(dist), 21)):
+                if cut is None and dist[k] - dist[k - 1] > c.wp_gap_max:
+                    cut = k - 1
+            if cut is not None and cut < 20:
+                fill = th[cut - 1] if cut >= 1 else 0.0
+                th = th[:cut] + [fill] * (20 - cut)
         prog = _get(raw, "lap_progress", None)
         prog = float(prog) if prog is not None else None
 

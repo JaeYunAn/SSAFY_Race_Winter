@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 206,
+ "cycle": 207,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 7,
+ "no_adopt_streak": 8,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2506,6 +2506,14 @@
     208.18
    ],
    "verdict": "ssafy near_block_plan: 61 +0.01, 충돌 0.5 (기준 0.188), 불합격"
+  },
+  "c206_basic_jerk": {
+   "10": [
+    70.66,
+    71.61,
+    71.16
+   ],
+   "verdict": "basic smooth_jerk_w 0.5: 10 +3.11, 벌점 2.33, 불합격 (seg 11 좋아짐, seg 9 넘침 커짐)"
   }
  },
  "recheck": [

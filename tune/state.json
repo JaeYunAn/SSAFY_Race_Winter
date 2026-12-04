@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 226,
+ "cycle": 227,
  "baseline": {
   "10": {
    "n": 5,
@@ -2715,6 +2715,16 @@
    },
    "verdict": "fail",
    "note": "kappa_skip 12.5 + psi 10: −3.43 (문턱 −4.55), 4번 모두 기준 최저보다 빠름, 충돌 0.5 (가벼운 접촉)"
+  },
+  "c226_ssafy_kskip1875": {
+   "kind": "map:ssafy",
+   "maps": {
+    "61": [
+     209.91
+    ]
+   },
+   "verdict": "incomplete",
+   "note": "1번만 (멈춤): 충돌 3·후진 1, s≈3826 장애물·s≈5718 벽 → 18.75 m 는 위험 쪽"
   }
  },
  "recheck": [
@@ -2779,17 +2789,16 @@
  ],
  "user_rule_20261128": "연속 불채택으로 멈추지 않음. 1위 기록을 넘거나 사용자가 멈출 때(tune/STOP)까지 계속. push 안 함",
  "stopped": {
-  "when": "2026-12-03 19:35",
+  "when": "2026-12-05 03:50",
   "reason": "사용자 지시 (오늘은 그만, 내일 이어서)",
-  "at": "사이클 197 (rev_psi_steer) 10·31 각 2번 끝, 61 6번 판정 전. my_car.py 는 기본 꺼짐으로 커밋 (동작 같음)",
-  "baseline": "10 67.87 (흔들림 0.61), 31 125.19 (2.73), 61 208.68 (4.55, 충돌 0.167), 161 136.16 (2.97)",
+  "at": "사이클 226 첫 주행 뒤 멈춤 (판정 안 함). my_car.py 는 HEAD 그대로",
+  "baseline": "10 68.032 (흔들림 0.61), 31 126.034 (2.73), 61 207.737 (4.551, 충돌 0.188), 161 136.155 (2.969)",
   "next": [
-   "사이클 197: tune/exp/c197_revsteer.json 으로 61 6번 → 시간이 흔들림 안이고 충돌·후진이 주행당 0.5 넘게 늘지 않으면 rev_psi_steer 기본 True 로 채택",
-   "후진 속도 상한 (후진이 −20 km/h 넘게 빨라진 것 9번)",
-   "61 마지막 구간 사고 두 곳 (s≈5615 커브, s≈5818 출구 장애물)",
-   "161 세 번째 장애물 구간 두 갈래, 31 S 자 뒤 장애물 두 갈래"
+   "사이클 225 (ssafy kappa_skip 12.5 + kappa_skip_psi 10, 61 −3.43) 의 s≈3826 접촉을 막는 조건을 더해 61 4번",
+   "같은 설정을 speed (31 3번, 문턱 123.30), germany (161 3번, 문턱 133.19) 에 맵별로",
+   "접은 방향: 조향 앞당김·모형 예측, 구동 공백 상한, kappa_floor, 곡률 변화 비용, 제동 시작 세게"
   ],
-  "tools": "tune/seq.ps1, tune/loop_util.py judge, tune/run_all_over.py, tune/robust.py, tune/analyze_log.py"
+  "tools": "tune/seq.ps1, tune/loop_util.py judge, tune/robust.py, tune/analyze_log.py; scratchpad 도구 (budget.py, bincmp.py, posebrk.py, onset.py, replay_n.py, segdump.py) 는 임시 폴더라 내일 없을 수 있음"
  },
  "restarted": {
   "when": "2026-12-04",
@@ -3630,5 +3639,5 @@
   "noise": 4.551,
   "note": "2026-12-03 사이클 182 채택 (안전 변경: ssafy 로 알아봤을 때 창 0.5 + 옆 속도 상한 4.0) / 2026-12-04 사이클 197 (rev_psi_steer, 후진 0 = 같은 경로) 6번 더함 (흔들림 유지)"
  },
- "next": "c226: ssafy kappa_skip 18.75 + psi 10, Map 61 x4 (평균 203.19 이하)"
+ "next": "재시작: 사이클 227 — 사이클 225 + s≈3826 접촉 방지 조건 (61 4번) 또는 speed/germany 에 kappa_skip 12.5 + 10°"
 }

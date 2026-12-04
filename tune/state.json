@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 224,
+ "cycle": 225,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 24,
+ "no_adopt_streak": 25,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2690,6 +2690,18 @@
    },
    "verdict": "fail",
    "note": "곡률 변화 비용 1.0: 노린 불룩함은 줄었지만 다른 장애물에서 선을 늦게·크게 옮겨 +1.56"
+  },
+  "c224_basic_onset03": {
+   "kind": "map:basic",
+   "maps": {
+    "10": [
+     68.01,
+     69.03,
+     71.62
+    ]
+   },
+   "verdict": "fail",
+   "note": "큰 제동 시작 0.3초 지연 예측 끔: 제동은 빨라졌지만 +1.52, 벌점 3"
   }
  },
  "recheck": [
@@ -3605,5 +3617,5 @@
   "noise": 4.551,
   "note": "2026-12-03 사이클 182 채택 (안전 변경: ssafy 로 알아봤을 때 창 0.5 + 옆 속도 상한 4.0) / 2026-12-04 사이클 197 (rev_psi_steer, 후진 0 = 같은 경로) 6번 더함 (흔들림 유지)"
  },
- "next": "c224: basic track_over brake_onset_t 0.3, Map 10 x3 (평균 67.42 이하)"
+ "next": "c225: ssafy track_over kappa_skip 12.5 + kappa_skip_psi 10, Map 61 x4 (평균 203.19 이하)"
 }

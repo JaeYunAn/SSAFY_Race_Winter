@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 211,
+ "cycle": 212,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 12,
+ "no_adopt_streak": 13,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2552,6 +2552,14 @@
     205.84
    ],
    "verdict": "맵 잠금 놓아도 트랙 이름 유지 (map_keep_ident): 161 +0.28, 61 +0.11 (충돌 0.25), 잠금 놓던 구간 시간 같음 → 불채택, my_car.py 되돌림"
+  },
+  "c211_germany_deadband": {
+   "161": [
+    136.11,
+    134.68,
+    136.92
+   ],
+   "verdict": "germany 약한 제동 없애기 (0.6, over 1.5, dv 3.0): 161 -0.25, 깨끗, 불합격 (슬라롬 감속은 브레이크가 아니라 옆 이동 손실)"
   }
  },
  "recheck": [

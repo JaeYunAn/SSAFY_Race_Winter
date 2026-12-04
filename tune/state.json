@@ -1,6 +1,6 @@
 {
  "phase": "running",
- "cycle": 212,
+ "cycle": 213,
  "baseline": {
   "10": {
    "n": 5,
@@ -170,7 +170,7 @@
   "off use_calm (battle)"
  ],
  "queue_pos": 0,
- "no_adopt_streak": 13,
+ "no_adopt_streak": 14,
  "adopted": [
   {
    "when": "2026-11-28 16:28",
@@ -2560,6 +2560,14 @@
     136.92
    ],
    "verdict": "germany 약한 제동 없애기 (0.6, over 1.5, dv 3.0): 161 -0.25, 깨끗, 불합격 (슬라롬 감속은 브레이크가 아니라 옆 이동 손실)"
+  },
+  "c212_germany_latu_obs": {
+   "161": [
+    139.84,
+    135.92,
+    137.36
+   ],
+   "verdict": "germany 옆 기울기 상한 장애물 근처만 (lat_u_obs_range 150): 161 +1.55, 벌점 1.33, 불합격 (첫 코너 진입이 빨라져 넘침·이중 제동)"
   }
  },
  "recheck": [
